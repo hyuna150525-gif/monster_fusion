@@ -1,0 +1,9 @@
+{
+ "id": "acc_back_spikes",
+ "kind": "acc",
+ "ref": 0.1,
+ "lum": 0.3,
+ "uvm": 0.201,
+ "mount": "back_row",
+ "spacing": 0.1
+}

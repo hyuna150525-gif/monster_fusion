@@ -1,0 +1,9 @@
+{
+ "id": "acc_back_sail",
+ "kind": "acc",
+ "ref": 0.1,
+ "lum": 0.3414,
+ "uvm": 0.33692,
+ "mount": "back_row",
+ "spacing": 0.1
+}

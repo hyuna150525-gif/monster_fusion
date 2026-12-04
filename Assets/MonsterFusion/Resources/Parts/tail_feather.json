@@ -1,0 +1,45 @@
+{
+ "id": "tail_feather",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    -0.00024,
+    0.56644,
+    -0.09203
+   ],
+   "d": [
+    -0.0,
+    -0.0696,
+    -0.99757
+   ],
+   "up": [
+    -0.0,
+    0.99757,
+    -0.0696
+   ],
+   "a": 0.10228,
+   "b": 0.10228,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.0,
+    0.55,
+    -0.3
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.2765,
+ "uvm": 1.0272,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2"
+ ]
+}

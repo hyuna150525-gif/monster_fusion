@@ -1,0 +1,192 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace MonsterFusion
+{
+    /// <summary>Battle UI: boss bar, monster bar, the four part-based moves with cooldowns, floating numbers, banners, result.</summary>
+    public class BattleHUD : MonoBehaviour
+    {
+        static BattleHUD I;
+        Font font;
+        RectTransform root;
+        Image bossFill, hpFill, bossTrail;
+        Text bossName, hpText, bossHpText, bannerTitle, bannerBody;
+        CanvasGroup banner; float bannerT;
+        readonly List<(Ability a, Image cd, Text t)> slots = new List<(Ability, Image, Text)>();
+        readonly List<(RectTransform box, Outline ol, Image bg)> boxes = new List<(RectTransform, Outline, Image)>();
+        int selected;
+
+        /// <summary>Highlights the move chosen with the mouse wheel.</summary>
+        public static void Selected(int i)
+        {
+            if (I == null) return;
+            I.selected = i;
+            for (int k = 0; k < I.boxes.Count; k++)
+            {
+                bool on = k == i;
+                I.boxes[k].box.localScale = Vector3.one * (on ? 1.08f : 1f);
+                I.boxes[k].ol.effectColor = on ? new Color(1f, .85f, .35f, 1f) : new Color(.3f, .8f, .7f, .5f);
+                I.boxes[k].ol.effectDistance = on ? new Vector2(3, -3) : new Vector2(1, -1);
+                I.boxes[k].bg.color = on ? new Color(.12f, .2f, .18f, .92f) : new Color(.05f, .09f, .1f, .85f);
+            }
+        }
+        readonly List<(Text t, Vector3 w, float age)> floats = new List<(Text, Vector3, float)>();
+        GameObject result;
+
+        void Awake()
+        {
+            I = this;
+            font = Resources.Load<Font>("NotoSansKR");
+            if (!font) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        void Start()
+        {
+            if (!FindAnyObjectByType<EventSystem>()) new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            var cgo = new GameObject("BattleCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = cgo.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 20;
+            var sc = cgo.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = .5f;
+            root = (RectTransform)cgo.transform;
+            var bm = BattleManager.I;
+
+            // boss bar (top)
+            bossName = T(root, bm.Boss.def.name, 30, Color.white, TextAnchor.MiddleCenter); P(bossName.rectTransform, new Vector2(.5f, 1), new Vector2(0, -34), new Vector2(900, 40));
+            bossName.fontStyle = FontStyle.Bold;
+            var bb = I_(root, new Color(0, 0, 0, .65f)); P(bb.rectTransform, new Vector2(.5f, 1), new Vector2(0, -74), new Vector2(980, 22));
+            bossTrail = I_(bb.transform, new Color(1f, .9f, .6f, .6f)); Fill(bossTrail);
+            bossFill = I_(bb.transform, new Color(.85f, .16f, .1f)); Fill(bossFill);
+            bossHpText = T(bb.transform, "", 15, Color.white, TextAnchor.MiddleCenter); Stretch(bossHpText.rectTransform);
+
+            // monster bar (bottom-left)
+            var name = T(root, bm.Pilot.Label, 24, Color.white); P(name.rectTransform, new Vector2(0, 0), new Vector2(40, 150), new Vector2(600, 34), new Vector2(0, 0));
+            name.fontStyle = FontStyle.Bold;
+            var hb = I_(root, new Color(0, 0, 0, .65f)); P(hb.rectTransform, new Vector2(0, 0), new Vector2(40, 120), new Vector2(520, 24), new Vector2(0, 0));
+            hpFill = I_(hb.transform, new Color(.3f, .9f, .55f)); Fill(hpFill);
+            hpText = T(hb.transform, "", 15, Color.white, TextAnchor.MiddleCenter); Stretch(hpText.rectTransform);
+            var stats = T(root, $"{Combat.AtkName} {bm.Pilot.S.atk:0}   {Combat.DefName} {bm.Pilot.S.def:0}   속도 {bm.Pilot.S.speed:0.0}", 16, new Color(.75f, .85f, .82f));
+            P(stats.rectTransform, new Vector2(0, 0), new Vector2(40, 88), new Vector2(600, 26), new Vector2(0, 0));
+
+            // moves (bottom-centre)
+            var abil = bm.Pilot.Slots;
+            int count = abil.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var a = abil[i];
+                var box = I_(root, new Color(.05f, .09f, .1f, .85f));
+                P(box.rectTransform, new Vector2(.5f, 0), new Vector2((i - (count - 1) * .5f) * 220, 40), new Vector2(205, 96), new Vector2(.5f, 0));
+                var ol = box.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(.3f, .8f, .7f, .5f);
+                boxes.Add((box.rectTransform, ol, box));
+                var k = T(box.transform, $"{i + 1}  {a.source}", 15, new Color(.5f, .95f, .85f)); P(k.rectTransform, new Vector2(0, 1), new Vector2(10, -6), new Vector2(190, 22), new Vector2(0, 1));
+                var n = T(box.transform, a != null ? $"<b>{a.name}</b>\n<size=13><color=#9fb5b0>{a.source} · {a.desc}</color></size>" : "<color=#555>장식 부위 없음</color>", 18, Color.white);
+                P(n.rectTransform, new Vector2(0, 1), new Vector2(10, -28), new Vector2(190, 66), new Vector2(0, 1));
+                var cd = I_(box.transform, new Color(0, 0, 0, .6f)); Fill(cd); cd.type = Image.Type.Filled; cd.fillMethod = Image.FillMethod.Vertical; cd.fillOrigin = 0; cd.fillAmount = 0;
+                var ct = T(box.transform, "", 30, Color.white, TextAnchor.MiddleCenter); Stretch(ct.rectTransform); ct.fontStyle = FontStyle.Bold;
+                slots.Add((a, cd, ct));
+            }
+            Selected(bm.Pilot.Sel);
+            var how = T(root, "마우스 휠 / 1~4: 공격 종류 선택   ·   좌클릭: 공격", 17, new Color(1f, .88f, .55f), TextAnchor.MiddleCenter);
+            P(how.rectTransform, new Vector2(.5f, 0), new Vector2(0, 148), new Vector2(900, 26), new Vector2(.5f, 0));
+            string extra = (bm.Pilot.S.fly ? " · 공중에서 Space 날갯짓 (누르고 있으면 활공)" : "") + (bm.Pilot.S.swim ? " · 물속에서 빨라짐" : "");
+            var hint = T(root, "WASD 이동 · Shift 달리기 · Space 점프 · 마우스 시점" + extra, 15, new Color(.6f, .7f, .68f), TextAnchor.LowerRight);
+            P(hint.rectTransform, new Vector2(1, 0), new Vector2(-30, 16), new Vector2(1100, 24), new Vector2(1, 0));
+
+            // banner
+            var bg = new GameObject("Banner", typeof(RectTransform), typeof(CanvasGroup)); bg.transform.SetParent(root, false);
+            banner = bg.GetComponent<CanvasGroup>(); P((RectTransform)bg.transform, new Vector2(.5f, .5f), new Vector2(0, 200), new Vector2(1400, 160));
+            bannerTitle = T(bg.transform, "", 64, new Color(1f, .55f, .35f), TextAnchor.MiddleCenter); P(bannerTitle.rectTransform, new Vector2(.5f, 1), new Vector2(0, -40), new Vector2(1400, 80));
+            bannerTitle.fontStyle = FontStyle.Bold; bannerTitle.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .8f);
+            bannerBody = T(bg.transform, "", 24, Color.white, TextAnchor.MiddleCenter); P(bannerBody.rectTransform, new Vector2(.5f, 1), new Vector2(0, -112), new Vector2(1400, 40));
+            bannerBody.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .8f);
+            banner.alpha = 0;
+            if (pendingBanner != null) { Banner(pendingBanner.Value.a, pendingBanner.Value.b, pendingBanner.Value.t); pendingBanner = null; }
+        }
+
+        static (string a, string b, float t)? pendingBanner;
+        public static void Banner(string title, string body, float t)
+        {
+            if (I == null || I.banner == null) { pendingBanner = (title, body, t); return; }
+            I.bannerTitle.text = title; I.bannerBody.text = body; I.bannerT = t;
+        }
+
+        public static void Float(Vector3 world, string s, Color c)
+        {
+            if (I == null || I.root == null) return;
+            var t = I.T(I.root, s, 30, c, TextAnchor.MiddleCenter); t.fontStyle = FontStyle.Bold;
+            t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .85f);
+            t.rectTransform.sizeDelta = new Vector2(300, 50);
+            I.floats.Add((t, world, 0));
+        }
+
+        public static void Result(bool won, BossDef boss)
+        {
+            if (I == null) return;
+            I.Invoke(won ? nameof(ShowWin) : nameof(ShowLose), won ? 3f : 2f);
+        }
+
+        void ShowWin() => Panel("승리", $"<b>{BattleManager.I.Boss.def.name}</b>을(를) 쓰러뜨렸다!\n연구소로 돌아가 보상을 받으세요.", new Color(.5f, 1f, .7f));
+        void ShowLose() => Panel("패배", "몬스터가 쓰러져 소멸했다…\n더 강한 부위를 모아 합성한 뒤 다시 도전하세요.", new Color(1f, .45f, .35f));
+
+        void Panel(string title, string body, Color c)
+        {
+            ThirdPersonCamera.LockCursor(false);
+            result = I_(root, new Color(0, 0, 0, .75f)).gameObject; Stretch((RectTransform)result.transform);
+            var t = T(result.transform, title, 90, c, TextAnchor.MiddleCenter); P(t.rectTransform, new Vector2(.5f, .5f), new Vector2(0, 140), new Vector2(1200, 120)); t.fontStyle = FontStyle.Bold;
+            var b = T(result.transform, body, 28, Color.white, TextAnchor.MiddleCenter); P(b.rectTransform, new Vector2(.5f, .5f), new Vector2(0, 10), new Vector2(1200, 120));
+            var btn = I_(result.transform, new Color(.12f, .32f, .3f)); P(btn.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -130), new Vector2(380, 76));
+            btn.gameObject.AddComponent<Button>().onClick.AddListener(() => BattleManager.I.ReturnToLab());
+            var bt = T(btn.transform, "연구소로 귀환", 28, Color.white, TextAnchor.MiddleCenter); Stretch(bt.rectTransform); bt.fontStyle = FontStyle.Bold;
+        }
+
+        void Update()
+        {
+            var bm = BattleManager.I;
+            if (!bm || bm.Pilot == null || !bm.Boss) return;
+            float bk = bm.Boss.Hp / bm.Boss.def.hp;
+            bossFill.rectTransform.anchorMax = new Vector2(bk, 1);
+            bossTrail.rectTransform.anchorMax = new Vector2(Mathf.Lerp(bossTrail.rectTransform.anchorMax.x, bk, Time.deltaTime * 2f), 1);
+            bossHpText.text = $"{Mathf.CeilToInt(bm.Boss.Hp)} / {bm.Boss.def.hp:0}";
+            float hk = bm.Pilot.Hp / bm.Pilot.S.maxHp;
+            hpFill.rectTransform.anchorMax = new Vector2(hk, 1);
+            hpFill.color = hk < .3f ? new Color(.95f, .3f, .2f) : new Color(.3f, .9f, .55f);
+            hpText.text = $"{Mathf.CeilToInt(bm.Pilot.Hp)} / {bm.Pilot.S.maxHp:0}";
+            foreach (var (a, cd, t) in slots)
+            {
+                if (a == null) continue;
+                float c = bm.Pilot.cool.TryGetValue(a, out var v) ? v : 0;
+                cd.fillAmount = a.cooldown > 0 ? c / a.cooldown : 0;
+                t.text = c > .05f ? c.ToString(c < 1 ? "0.0" : "0") : "";
+            }
+            if (bannerT > 0) { bannerT -= Time.deltaTime; banner.alpha = Mathf.Clamp01(bannerT); }
+            var cam = Camera.main;
+            for (int i = floats.Count - 1; i >= 0; i--)
+            {
+                var (t, w, age) = floats[i];
+                age += Time.deltaTime;
+                if (age > 1.1f || !cam) { Destroy(t.gameObject); floats.RemoveAt(i); continue; }
+                var sp = cam.WorldToScreenPoint(w + Vector3.up * age * 1.5f);
+                t.enabled = sp.z > 0;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(root, sp, null, out var lp);
+                t.rectTransform.anchorMin = t.rectTransform.anchorMax = new Vector2(.5f, .5f);
+                t.rectTransform.anchoredPosition = lp;
+                var col = t.color; col.a = Mathf.Clamp01((1.1f - age) * 3); t.color = col;
+                floats[i] = (t, w, age);
+            }
+        }
+
+        // ── ui helpers ──
+        Text T(Transform p, string s, int size, Color c, TextAnchor a = TextAnchor.UpperLeft)
+        {
+            var go = new GameObject("T", typeof(RectTransform)); go.transform.SetParent(p, false);
+            var t = go.AddComponent<Text>(); t.font = font; t.text = s; t.fontSize = size; t.color = c; t.alignment = a; t.supportRichText = true;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.raycastTarget = false;
+            return t;
+        }
+        static Image I_(Transform p, Color c) { var go = new GameObject("I", typeof(RectTransform)); go.transform.SetParent(p, false); var i = go.AddComponent<Image>(); i.color = c; return i; }
+        static void P(RectTransform r, Vector2 anchor, Vector2 pos, Vector2 size, Vector2? pivot = null) { r.anchorMin = r.anchorMax = anchor; r.pivot = pivot ?? anchor; r.anchoredPosition = pos; r.sizeDelta = size; }
+        static void Stretch(RectTransform r) { r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero; }
+        static void Fill(Image i) { var r = i.rectTransform; r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero; r.pivot = new Vector2(0, .5f); }
+    }
+}

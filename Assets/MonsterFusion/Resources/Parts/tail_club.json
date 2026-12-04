@@ -1,0 +1,48 @@
+{
+ "id": "tail_club",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    0.00012,
+    0.5538,
+    -0.1491
+   ],
+   "d": [
+    -0.0,
+    -0.1498,
+    -0.98872
+   ],
+   "up": [
+    -0.0,
+    0.98872,
+    -0.1498
+   ],
+   "a": 0.0965,
+   "b": 0.0965,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.0,
+    0.45,
+    -0.95
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.2717,
+ "uvm": 0.87034,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2",
+  "tail_3",
+  "tail_4",
+  "tail_5"
+ ]
+}

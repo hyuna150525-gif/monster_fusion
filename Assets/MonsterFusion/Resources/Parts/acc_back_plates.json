@@ -1,0 +1,9 @@
+{
+ "id": "acc_back_plates",
+ "kind": "acc",
+ "ref": 0.1,
+ "lum": 0.3,
+ "uvm": 0.30123,
+ "mount": "back_row",
+ "spacing": 0.1
+}

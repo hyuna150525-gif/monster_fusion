@@ -1,0 +1,8 @@
+{
+ "id": "acc_fin_dorsal",
+ "kind": "acc",
+ "ref": 0.1,
+ "lum": 0.3601,
+ "uvm": 0.38215,
+ "mount": "back_mid"
+}

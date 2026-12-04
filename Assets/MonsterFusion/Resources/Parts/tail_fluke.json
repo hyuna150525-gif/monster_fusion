@@ -1,0 +1,48 @@
+{
+ "id": "tail_fluke",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    0.00014,
+    0.55598,
+    -0.15546
+   ],
+   "d": [
+    -0.0,
+    -0.12014,
+    -0.99276
+   ],
+   "up": [
+    -0.0,
+    0.99276,
+    -0.12014
+   ],
+   "a": 0.10427,
+   "b": 0.10427,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.0,
+    0.44,
+    -1.0
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.2702,
+ "uvm": 0.92973,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2",
+  "tail_3",
+  "tail_4",
+  "tail_5"
+ ]
+}

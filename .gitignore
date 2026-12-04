@@ -1,0 +1,22 @@
+# Unity generated
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Cc]aptures/
+/Assets/Screenshots/
+/Assets/Screenshots.meta
+*.csproj
+*.sln
+*.pidb.meta
+*.pdb.meta
+.vs/
+.vscode/
+# Blender backups / build output
+*.blend1
+Blender/build_log.txt
+Blender/polyhaven/
+__pycache__/

@@ -1,0 +1,8 @@
+{
+ "id": "acc_horn_nose",
+ "kind": "acc",
+ "ref": 0.1,
+ "lum": 0.3,
+ "uvm": 0.34752,
+ "mount": "horn_nose"
+}

@@ -1,0 +1,8 @@
+{
+ "id": "acc_fins_manta",
+ "kind": "acc",
+ "ref": 0.1,
+ "lum": 0.3694,
+ "uvm": 0.54287,
+ "mount": "fin_pair"
+}

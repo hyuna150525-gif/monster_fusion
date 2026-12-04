@@ -1,0 +1,48 @@
+{
+ "id": "tail_whip",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    -0.0006,
+    0.54005,
+    -0.2077
+   ],
+   "d": [
+    -0.0,
+    -0.18985,
+    -0.98181
+   ],
+   "up": [
+    -0.0,
+    0.98181,
+    -0.18985
+   ],
+   "a": 0.07536,
+   "b": 0.07536,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.16,
+    0.24,
+    -1.4
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.2492,
+ "uvm": 1.31868,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2",
+  "tail_3",
+  "tail_4",
+  "tail_5"
+ ]
+}

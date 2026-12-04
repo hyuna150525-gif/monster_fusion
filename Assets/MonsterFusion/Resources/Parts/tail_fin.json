@@ -1,0 +1,48 @@
+{
+ "id": "tail_fin",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    0.0,
+    0.55063,
+    -0.16663
+   ],
+   "d": [
+    -0.0,
+    -0.15507,
+    -0.9879
+   ],
+   "up": [
+    -0.0,
+    0.9879,
+    -0.15507
+   ],
+   "a": 0.08936,
+   "b": 0.08936,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.0,
+    0.45,
+    -1.1
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.284,
+ "uvm": 1.13868,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2",
+  "tail_3",
+  "tail_4",
+  "tail_5"
+ ]
+}

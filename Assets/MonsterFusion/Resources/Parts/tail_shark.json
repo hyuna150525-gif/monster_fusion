@@ -1,0 +1,48 @@
+{
+ "id": "tail_shark",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    0.00016,
+    0.55524,
+    -0.15239
+   ],
+   "d": [
+    -0.0,
+    -0.13596,
+    -0.99071
+   ],
+   "up": [
+    -0.0,
+    0.99071,
+    -0.13596
+   ],
+   "a": 0.09315,
+   "b": 0.09315,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.0,
+    0.48,
+    -0.98
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.2756,
+ "uvm": 1.0531,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2",
+  "tail_3",
+  "tail_4",
+  "tail_5"
+ ]
+}

@@ -1,0 +1,48 @@
+{
+ "id": "tail_spiked",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    9e-05,
+    0.55304,
+    -0.158
+   ],
+   "d": [
+    -0.0,
+    -0.14452,
+    -0.9895
+   ],
+   "up": [
+    -0.0,
+    0.9895,
+    -0.14452
+   ],
+   "a": 0.09677,
+   "b": 0.09677,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.0,
+    0.41,
+    -1.02
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.2744,
+ "uvm": 0.9448,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2",
+  "tail_3",
+  "tail_4",
+  "tail_5"
+ ]
+}
