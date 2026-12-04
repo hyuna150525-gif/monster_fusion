@@ -50,7 +50,21 @@ namespace MonsterFusion.EditorTools
                         if (msg.type == LogType.Error || msg.type == LogType.Exception) Log("ERR " + msg.content);
             // GitHub Pages: skip Jekyll so folders/files starting with '_' are served
             if (Directory.Exists(full)) File.WriteAllText(Path.Combine(full, ".nojekyll"), "");
+            PatchLoader(full);
             Log("done");
+        }
+
+        /// <summary>Unity 6000.0.35 bug: with decompression fallback the loader always downloads "workerUrl"
+        /// (only multithreaded builds have one), throws on the undefined URL and never loads the data file.
+        /// Replace that download with a resolved promise.</summary>
+        static void PatchLoader(string dir)
+        {
+            var path = Path.Combine(dir, "Build", Path.GetFileName(dir) + ".loader.js");
+            if (!File.Exists(path)) { Log("loader not found " + path); return; }
+            var s = File.ReadAllText(path);
+            const string bad = "R(\"workerUrl\").then(function(e){var t=URL.createObjectURL(new Blob([e],{type:\"application/javascript\"}));w.compressedWorkerUrl=w.workerUrl,w.workerUrl=t,w.deinitializers.push(function(){URL.revokeObjectURL(t)})})";
+            if (s.Contains(bad)) { File.WriteAllText(path, s.Replace(bad, "Promise.resolve()")); Log("loader patched (workerUrl)"); }
+            else Log("loader patch not needed / pattern not found");
         }
 
         static void Prepare()
