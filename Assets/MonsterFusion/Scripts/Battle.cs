@@ -25,8 +25,24 @@ namespace MonsterFusion
         bool busy;
         float radius;
 
-        public void Init(MonsterInst m, float scale)
+        /// <summary>0 = player 1 (WASD + mouse, touch), 1 = player 2 (arrow keys + numpad, or a gamepad) in same-screen co-op.</summary>
+        public int Player { get; private set; }
+        public void SetCamera(Transform c) => cam = c;
+
+        /// <summary>The gamepad driving this player: in co-op the second pad (or the only one) belongs to player 2;
+        /// solo, any pad controls player 1.</summary>
+        public static Gamepad PadFor(int player)
         {
+            var all = Gamepad.all;
+            bool coop = BattleManager.I && BattleManager.I.Coop;
+            if (!coop) return player == 0 ? Gamepad.current : null;
+            if (player == 1) return all.Count > 1 ? all[1] : all.Count == 1 ? all[0] : null;
+            return all.Count > 1 ? all[0] : null;
+        }
+
+        public void Init(MonsterInst m, float scale, int player = 0)
+        {
+            Player = player;
             Label = m.S.name;
             S = Combat.Stats(m.g, m.S);
             Hp = S.maxHp;
@@ -45,7 +61,16 @@ namespace MonsterFusion
 
         void OnDestroy() => ThirdPersonCamera.WheelZoom = true;
 
-        /// <summary>The moves in HUD order; the mouse wheel (or 1-4) picks one, left click uses it.</summary>
+        /// <summary>Key that fires a slot directly (left click fires whichever slot is selected).</summary>
+        public string KeyOf(Ability a)
+        {
+            if (a == null) return "";
+            if (Player == 1)
+                return a == S.basic ? "Num1" : a == S.tail ? "Num2" : a == S.legs ? "Num3" : a == S.special ? "Num4" : a == S.tongue ? "Num5" : "";
+            return a == S.basic ? "좌클릭" : a == S.tail ? "우클릭" : a == S.legs ? "Q" : a == S.special ? "E" : a == S.tongue ? "R" : "";
+        }
+
+        /// <summary>The moves in HUD order; the mouse wheel (or number keys) picks the one left click uses.</summary>
         public List<Ability> Slots { get; private set; }
         public int Sel { get; private set; }
         public Ability Selected => Slots != null && Slots.Count > 0 ? Slots[Sel] : null;
@@ -54,7 +79,7 @@ namespace MonsterFusion
             if (Slots == null || Slots.Count == 0) return;
             int n = Slots.Count;
             Sel = ((i % n) + n) % n;
-            BattleHUD.Selected(Sel);
+            BattleHUD.Selected(this, Sel);
         }
         public bool Airborne => cc && !cc.isGrounded && !Swimming;
         public Vector3 Center => transform.position + Vector3.up * Height * .5f;
@@ -78,19 +103,74 @@ namespace MonsterFusion
 
             Vector2 input = Vector2.zero; bool run = false, jump = false;
             var kb = Keyboard.current; var mouse = Mouse.current;
+            var pad = PadFor(Player);
+            bool padJumpHeld = false, p2JumpHeld = false;
+            if (pad != null && !Dead && !bm.Over)
+            {
+                input += pad.leftStick.ReadValue();
+                run |= pad.leftTrigger.isPressed || pad.leftStickButton.isPressed;
+                jump |= pad.buttonSouth.wasPressedThisFrame; padJumpHeld = pad.buttonSouth.isPressed;
+                if (pad.dpad.left.wasPressedThisFrame) Select(Sel - 1); else if (pad.dpad.right.wasPressedThisFrame) Select(Sel + 1);
+                if (!busy)
+                {
+                    if (pad.buttonWest.wasPressedThisFrame) Use(Selected);
+                    else if (pad.buttonEast.wasPressedThisFrame) Use(S.tail);
+                    else if (pad.rightShoulder.wasPressedThisFrame) Use(S.legs);
+                    else if (pad.buttonNorth.wasPressedThisFrame) Use(S.special);
+                    else if (pad.leftShoulder.wasPressedThisFrame) Use(S.tongue);
+                }
+            }
+            if (Player == 1)
+            {
+                // player 2 on the right half of the keyboard: arrows move, right Shift runs, right Ctrl / Enter / Num0 jumps,
+                // Num1-5 (or , . / ; ') fire head, tail, legs, special, tongue
+                if (kb != null && !Dead && !bm.Over)
+                {
+                    if (kb.upArrowKey.isPressed) input.y += 1; if (kb.downArrowKey.isPressed) input.y -= 1;
+                    if (kb.rightArrowKey.isPressed) input.x += 1; if (kb.leftArrowKey.isPressed) input.x -= 1;
+                    run |= kb.rightShiftKey.isPressed;
+                    jump |= kb.rightCtrlKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpad0Key.wasPressedThisFrame;
+                    p2JumpHeld = kb.rightCtrlKey.isPressed || kb.enterKey.isPressed || kb.numpad0Key.isPressed;
+                    if (!busy)
+                    {
+                        if (kb.numpad1Key.wasPressedThisFrame || kb.commaKey.wasPressedThisFrame) { Select(0); Use(S.basic); }
+                        else if (kb.numpad2Key.wasPressedThisFrame || kb.periodKey.wasPressedThisFrame) Use(S.tail);
+                        else if (kb.numpad3Key.wasPressedThisFrame || kb.slashKey.wasPressedThisFrame) Use(S.legs);
+                        else if (kb.numpad4Key.wasPressedThisFrame || kb.semicolonKey.wasPressedThisFrame) Use(S.special);
+                        else if (kb.numpad5Key.wasPressedThisFrame || kb.quoteKey.wasPressedThisFrame) Use(S.tongue);
+                    }
+                }
+                kb = null; mouse = null;          // the WASD / mouse / touch controls below belong to player 1
+            }
             if (kb != null && !Dead && !bm.Over)
             {
                 if (kb.wKey.isPressed) input.y += 1; if (kb.sKey.isPressed) input.y -= 1;
                 if (kb.dKey.isPressed) input.x += 1; if (kb.aKey.isPressed) input.x -= 1;
                 run = kb.leftShiftKey.isPressed; jump = kb.spaceKey.wasPressedThisFrame;
-                // mouse wheel cycles the attack type (number keys pick directly); left click uses it
+                // left click = the selected move (head by default; the mouse wheel changes it),
+                // right click = tail, Q = legs, E = special, R = tongue; number keys select directly
                 float wheel = mouse != null ? mouse.scroll.ReadValue().y : 0;
                 if (wheel > .01f) Select(Sel - 1); else if (wheel < -.01f) Select(Sel + 1);
-                if (kb.digit1Key.wasPressedThisFrame) Select(0);
-                if (kb.digit2Key.wasPressedThisFrame) Select(1);
-                if (kb.digit3Key.wasPressedThisFrame) Select(2);
-                if (kb.digit4Key.wasPressedThisFrame && Slots.Count > 3) Select(3);
-                if (!busy && mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked) Use(Selected);
+                for (int i = 0; i < Slots.Count && i < 5; i++)
+                    if (kb[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) Select(i);
+                bool locked = Cursor.lockState == CursorLockMode.Locked;
+                if (!busy && mouse != null && locked)
+                {
+                    if (mouse.leftButton.wasPressedThisFrame) Use(Selected);
+                    else if (mouse.rightButton.wasPressedThisFrame) Use(S.tail);
+                }
+                if (!busy)
+                {
+                    if (kb.qKey.wasPressedThisFrame) Use(S.legs);
+                    else if (kb.eKey.wasPressedThisFrame) Use(S.special);
+                    else if (kb.rKey.wasPressedThisFrame) Use(S.tongue);
+                }
+            }
+            if (MobileControls.Active && Player == 0 && !Dead && !bm.Over)
+            {
+                input += MobileControls.Move; run |= MobileControls.Run; jump |= MobileControls.TakeJump();
+                int tap = MobileControls.TakeAttack();
+                if (tap >= 0 && tap < Slots.Count && !busy) { Select(tap); Use(Slots[tap]); }
             }
             input = Vector2.ClampMagnitude(input, 1);
             if (rootedT > 0) input = Vector2.zero;
@@ -115,7 +195,7 @@ namespace MonsterFusion
                 turn = Mathf.DeltaAngle(before, transform.eulerAngles.y) / Mathf.Max(dt, 1e-4f);
             }
             // flight: wings let the monster beat upwards with Space while airborne and glide down slowly
-            bool holdJump = kb != null && kb.spaceKey.isPressed && !Dead && !bm.Over;
+            bool holdJump = ((kb != null && kb.spaceKey.isPressed) || (MobileControls.Active && Player == 0 && MobileControls.JumpHeld) || padJumpHeld || p2JumpHeld) && !Dead && !bm.Over;
             float gravity = 20f;
             if (Swimming)
             {
@@ -162,7 +242,14 @@ namespace MonsterFusion
                 rig.swimming = Swimming; rig.flying = Flying && !Swimming; rig.climb = vel.y;
                 if (bm.Boss) rig.lookTarget = bm.Boss.Center;
             }
+            // monsters with a tongue gene flick it now and then while standing about
+            if (S.tongue != null && !Dead && !busy && speedNow < .5f && (flickT -= dt) <= 0)
+            {
+                flickT = UnityEngine.Random.Range(3.5f, 8f);
+                Tongue.Flick(transform, () => TongueRoot, Height, S.tongue.color);
+            }
         }
+        float flickT = 3f;
 
         bool Ready(Ability a) => a != null && cool.TryGetValue(a, out var c) && c <= 0;
 
@@ -189,6 +276,13 @@ namespace MonsterFusion
             {
                 case AbilityKind.Melee:
                     yield return new WaitForSeconds(hitAt);
+                    if (a.tongue)
+                    {
+                        // the tongue lashes out to the target (or its full length), sticks, and snaps back
+                        bool reach = boss && InReach(boss, a.range, 75f);
+                        Tongue.Shoot(this, reach ? boss.Center : TongueRoot + transform.forward * a.range, a.color);
+                        yield return new WaitForSeconds(Tongue.Out);
+                    }
                     for (int i = 0; i < a.hits; i++)
                     {
                         Fx.Burst(Mouth, a.color, .8f, 10);
@@ -207,7 +301,12 @@ namespace MonsterFusion
                     yield return new WaitForSeconds(hitAt);
                     var from = transform.position + Vector3.up * Height * .7f + transform.forward * radius * 1.5f;
                     Vector3 to = boss && InReach(boss, a.range, 60f) ? boss.Center : from + transform.forward * a.range;
-                    Projectile.Fire(from, to, 26f, a.color, .35f, boss, () => { if (boss) boss.Hit(dmg, a, this); });
+                    for (int i = 0; i < a.hits; i++)
+                    {
+                        Vector3 spread = i == 0 ? Vector3.zero : UnityEngine.Random.insideUnitSphere * .8f;
+                        Projectile.Fire(from, to + spread, 26f, a.color, .35f, boss, () => { if (boss) boss.Hit(dmg, a, this); });
+                        if (i < a.hits - 1) yield return new WaitForSeconds(.12f);
+                    }
                     break;
                 case AbilityKind.Leap:
                 case AbilityKind.Fly:
@@ -281,6 +380,16 @@ namespace MonsterFusion
         }
 
         Vector3 Mouth => transform.position + transform.forward * radius * 1.6f + Vector3.up * Height * .55f;
+        Transform headBone; bool headSearched;
+        /// <summary>Front of the jaws (head bone if found), where the tongue comes out.</summary>
+        public Vector3 TongueRoot
+        {
+            get
+            {
+                if (!headSearched) { headSearched = true; foreach (var t in GetComponentsInChildren<Transform>()) if (t.name == "head") { headBone = t; break; } }
+                return headBone ? headBone.position + transform.forward * Height * .18f : Mouth;
+            }
+        }
 
         void Heal(float v) { Hp = Mathf.Min(S.maxHp, Hp + v); BattleHUD.Float(transform.position + Vector3.up * Height * 1.2f, "+" + Mathf.RoundToInt(v), new Color(.4f, 1f, .5f)); }
 
@@ -303,7 +412,7 @@ namespace MonsterFusion
 
         public void TakeHit(float raw, BossAI from, float stun = 0, float knock = 0)
         {
-            if (Dead || BattleManager.I.Over) return;
+            if (Dead || BattleManager.I.Over || BattleManager.I.Training) return;
             float d = Combat.Mitigate(raw, S.def) * (shieldT > 0 ? 1 - shield : 1);
             Hp -= d;
             if (rig && !busy) rig.Flinch();
@@ -313,7 +422,7 @@ namespace MonsterFusion
             if (S.poisonTouch > 0 && from) from.Poison(S.poisonTouch, 3f);
             if (stun > 0) rootedT = Mathf.Max(rootedT, stun);
             if (knock > 0 && from) StartCoroutine(Knock(Flat(transform.position - from.transform.position).normalized * knock));
-            if (Hp <= 0) { Hp = 0; if (rig) rig.Act("roar", 1f); BattleManager.I.End(false); }
+            if (Hp <= 0) { Hp = 0; if (rig) rig.Act("roar", 1f); BattleManager.I.PilotDown(this); }
         }
 
         /// <summary>Small external push (whirlpool current).</summary>
@@ -374,10 +483,34 @@ namespace MonsterFusion
             return g;
         }
 
+        float retargetT;
+        /// <summary>Co-op: hunt the nearest monster still standing; re-evaluated every few seconds, never mid-attack.</summary>
+        void Retarget(float dt)
+        {
+            if (acting) return;
+            retargetT -= dt;
+            if (target && !target.Dead && retargetT > 0) return;
+            retargetT = UnityEngine.Random.Range(4f, 7f);
+            var bm = BattleManager.I; if (!bm) return;
+            MonsterPilot best = null; float bd = float.MaxValue;
+            foreach (var p in bm.Pilots)
+            {
+                if (!p || p.Dead) continue;
+                float d = (p.transform.position - transform.position).sqrMagnitude;
+                if (d < bd) { bd = d; best = p; }
+            }
+            if (best) target = best;
+        }
+
+        /// <summary>Training dummy (possession machine): stands its ground, never attacks, refills when beaten.</summary>
+        public bool training;
+
         void Update()
         {
-            if (def == null || !target) return;
+            if (def == null) return;
             float dt = Time.deltaTime;
+            Retarget(dt);
+            if (!target) return;
             stunT -= dt; armorBreakT -= dt; weakT -= dt;
             if (poisonT > 0) { poisonT -= dt; Damage(poisonDps * dt, false); }
             if (Hp <= 0 || BattleManager.I.Over) { if (rig) rig.speed = 0; return; }
@@ -389,6 +522,11 @@ namespace MonsterFusion
                 nextAttack = 1.5f;
             }
             if (rig) { rig.swimming = Sea; rig.flying = Sky && Airborne; rig.running = false; }
+            if (training)
+            {
+                if (rig) { rig.speed = 0; rig.lookTarget = target.Center; }
+                return;
+            }
             if (stunT > 0 || acting) { if (rig) rig.speed = 0; return; }
             Vector3 to = target.transform.position - transform.position; to.y = 0;
             float dist = to.magnitude;
@@ -991,6 +1129,13 @@ namespace MonsterFusion
             if (Hp <= 0) return;
             Hp -= d;
             if (show) BattleHUD.Float(Center + Vector3.up * def.height * .3f + UnityEngine.Random.insideUnitSphere, Mathf.RoundToInt(d).ToString(), new Color(1f, .85f, .4f));
+            if (Hp <= 0 && training)
+            {
+                Hp = def.hp;
+                if (rig) rig.Act("roar", 1.2f);
+                BattleHUD.Float(Center + Vector3.up * def.height * .5f, "체력 회복!", new Color(.5f, 1f, .8f));
+                return;
+            }
             if (Hp <= 0)
             {
                 Hp = 0;
@@ -1022,6 +1167,74 @@ namespace MonsterFusion
     }
 
     // ═══════════════════════════════ effects ═══════════════════════════════
+    /// <summary>A tongue shot: a tapered pink tube from a mouth to a point, out fast, a short hold, then back.
+    /// Also used for the idle flick of monsters with a tongue gene (lab and battle).</summary>
+    public class Tongue : MonoBehaviour
+    {
+        public const float Out = .13f, Hold = .1f, Back = .16f;
+        Transform owner; Func<Vector3> root; Vector3 tip; bool local; float t, tOut = Out, tHold = Hold, tBack = Back; Transform tube, ball;
+        static Material mat;
+
+        public static void Shoot(MonsterPilot p, Vector3 target, Color c) =>
+            Make(p.transform, () => p.TongueRoot, target, false, c, Mathf.Clamp(p.Height * .07f, .06f, .3f), 1f);
+
+        /// <summary>A quick lick in front of the face: short, thin, follows the head as it moves.</summary>
+        public static void Flick(Transform owner, Func<Vector3> root, float height, Color c)
+        {
+            if (!owner) return;
+            float len = Mathf.Clamp(height * .45f, .25f, 1.6f);
+            var world = root() + owner.forward * len + Vector3.down * len * .25f + owner.right * UnityEngine.Random.Range(-.15f, .15f) * len;
+            var tg = Make(owner, root, owner.InverseTransformPoint(world), true, c, Mathf.Clamp(height * .045f, .03f, .18f), 1.4f);
+            if (tg) tg.tHold = .05f;
+        }
+
+        static Tongue Make(Transform owner, Func<Vector3> root, Vector3 tip, bool local, Color c, float w, float speed)
+        {
+            if (!mat) { var sh = Fx.FindShader("Universal Render Pipeline/Unlit"); if (!sh) return null; mat = new Material(sh); }
+            var go = new GameObject("Tongue");
+            var tg = go.AddComponent<Tongue>(); tg.owner = owner; tg.root = root; tg.tip = tip; tg.local = local;
+            tg.tOut = Out / speed; tg.tHold = Hold / speed; tg.tBack = Back / speed;
+            tg.tube = Part(go.transform, PrimitiveType.Cylinder, c, new Vector3(w, .5f, w * .8f));
+            tg.ball = Part(go.transform, PrimitiveType.Sphere, c * 1.1f, Vector3.one * w * 2.2f);
+            tg.LateUpdate();
+            return tg;
+        }
+
+        static Transform Part(Transform parent, PrimitiveType type, Color c, Vector3 scale)
+        {
+            var g = GameObject.CreatePrimitive(type);
+            Destroy(g.GetComponent<Collider>());
+            g.transform.SetParent(parent, false); g.transform.localScale = scale;
+            var r = g.GetComponent<Renderer>(); r.sharedMaterial = mat;
+            var b = new MaterialPropertyBlock(); b.SetColor("_BaseColor", c); r.SetPropertyBlock(b);
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return g.transform;
+        }
+
+        /// <summary>The "head" bone of a built monster (where the tongue comes out), if any.</summary>
+        public static Transform FindHead(Transform root)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>()) if (t.name == "head") return t;
+            return null;
+        }
+
+        void LateUpdate()
+        {
+            if (!owner) { Destroy(gameObject); return; }
+            t += Time.deltaTime;
+            float k = t < tOut ? t / tOut : t < tOut + tHold ? 1f : 1f - (t - tOut - tHold) / tBack;
+            if (k <= 0 && t > tOut) { Destroy(gameObject); return; }
+            k = Mathf.SmoothStep(0, 1, Mathf.Clamp01(k));
+            Vector3 a = root(), b = Vector3.Lerp(a, local ? owner.TransformPoint(tip) : tip, k);
+            Vector3 d = b - a; float len = Mathf.Max(.01f, d.magnitude);
+            tube.position = (a + b) * .5f;
+            tube.rotation = Quaternion.FromToRotation(Vector3.up, d / len);
+            var sc = tube.localScale; sc.y = len * .5f; tube.localScale = sc;      // the unit cylinder is 2 tall
+            ball.position = b;
+            tube.gameObject.SetActive(len > .02f); ball.gameObject.SetActive(len > .02f);
+        }
+    }
+
     public class Projectile : MonoBehaviour
     {
         Vector3 vel; float life = 3f, hitR; BossAI boss; MonsterPilot pilot; Action onHit;
@@ -1069,7 +1282,7 @@ namespace MonsterFusion
         static void Ensure()
         {
             if (mat) return;
-            mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            mat = new Material(Fx.FindShader("Universal Render Pipeline/Unlit"));
             mat.SetFloat("_Surface", 1); mat.SetFloat("_Blend", 0);
             mat.SetOverrideTag("RenderType", "Transparent"); mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha); mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
@@ -1162,13 +1375,25 @@ namespace MonsterFusion
 
     public static class Fx
     {
+        /// <summary>Shader.Find with fallbacks: a shader stripped from the build must not throw (new Material(null) halts WebGL).</summary>
+        public static Shader FindShader(string name)
+        {
+            var sh = Shader.Find(name);
+            if (!sh) sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (!sh) sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (!sh) sh = Shader.Find("Universal Render Pipeline/Lit");
+            if (!sh) sh = Shader.Find("Sprites/Default");
+            if (!sh) sh = Shader.Find("Hidden/Internal-Colored");
+            if (!sh) Debug.LogWarning("[MonsterFusion] shader missing: " + name);
+            return sh;
+        }
         static Material add;
         public static Material Additive
         {
             get
             {
                 if (add) return add;
-                add = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+                add = new Material(Fx.FindShader("Universal Render Pipeline/Particles/Unlit"));
                 add.SetFloat("_Surface", 1); add.SetFloat("_Blend", 2);
                 add.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); add.EnableKeyword("_BLENDMODE_ADD");
                 add.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha); add.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
@@ -1287,10 +1512,18 @@ namespace MonsterFusion
             t += Time.deltaTime; tick -= Time.deltaTime;
             float a = Mathf.Clamp01(t * 3) * Mathf.Clamp01((life - t) * 1.5f);
             inst.SetColor("_BaseColor", new Color(col.r * 1.6f, col.g * 1.6f, col.b * 1.6f, .55f * a * (.85f + .15f * Mathf.Sin(t * 4))));
-            var bm = BattleManager.I; var p = bm ? bm.Pilot : null;
+            var bm = BattleManager.I;
+            if (pull > 0) transform.Rotate(0, 120f * Time.deltaTime, 0);
+            bool ticked = false;
+            if (bm) foreach (var p in bm.Pilots) ticked |= Affect(p);
+            if (ticked) tick = .5f;
+            if (t > life) { Destroy(inst); Destroy(gameObject); }
+        }
+
+        bool Affect(MonsterPilot p)
+        {
             if (pull > 0)
             {
-                transform.Rotate(0, 120f * Time.deltaTime, 0);
                 if (p && !p.Dead)
                 {
                     var d0 = transform.position - p.transform.position; d0.y = 0;
@@ -1301,9 +1534,9 @@ namespace MonsterFusion
             if (p && !p.Dead && (!p.Airborne || pull > 0) && tick <= 0)
             {
                 var d = p.transform.position - transform.position; d.y = 0;
-                if (d.magnitude < r + p.Radius * .5f) { p.TakeHit(dps * .5f, null); tick = .5f; }
+                if (d.magnitude < r + p.Radius * .5f) { p.TakeHit(dps * .5f, null); return true; }
             }
-            if (t > life) { Destroy(inst); Destroy(gameObject); }
+            return false;
         }
     }
 }

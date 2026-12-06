@@ -60,7 +60,7 @@ namespace MonsterFusion
             col.color = grad;
             if (!dustMat)
             {
-                dustMat = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+                dustMat = new Material(Fx.FindShader("Universal Render Pipeline/Particles/Unlit"));
                 dustMat.SetFloat("_Surface", 1); dustMat.SetFloat("_Blend", 2);
                 dustMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
                 dustMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);

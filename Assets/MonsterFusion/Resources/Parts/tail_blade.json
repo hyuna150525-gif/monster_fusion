@@ -1,0 +1,48 @@
+{
+ "id": "tail_blade",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    -5e-05,
+    0.54812,
+    -0.16194
+   ],
+   "d": [
+    -0.0,
+    -0.17933,
+    -0.98379
+   ],
+   "up": [
+    -0.0,
+    0.98379,
+    -0.17933
+   ],
+   "a": 0.08227,
+   "b": 0.08227,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.0,
+    0.36,
+    -1.05
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.2592,
+ "uvm": 0.97343,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2",
+  "tail_3",
+  "tail_4",
+  "tail_5"
+ ]
+}

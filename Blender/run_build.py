@@ -9,7 +9,7 @@ LOG = B + r"\build_log.txt"
 
 def MF_load():
     NS = {}
-    for f in ("creature_kit.py", "creature_parts.py", "part_library.py", "player_model.py", "bosses.py", "city.py"):
+    for f in ("creature_kit.py", "creature_parts.py", "part_library.py", "part_library2.py", "player_model.py", "bosses.py", "city.py"):
         exec(compile(open(B + "\\" + f, encoding="utf-8").read(), f, "exec"), NS)
     builtins.MF_NS = NS
     return NS
@@ -100,6 +100,9 @@ def MF_parts(ids, check=False):
             NS["clear_scene"]()
             if pid == "player":
                 log(f"player: OK in {time.time() - t0:.0f}s (unweighted {NS['build_player']()})")
+                continue
+            if pid == "skins3":
+                log(f"skins3: {NS['make_skins3']()}")
                 continue
             if pid == "skins2":
                 log(f"skins2: {NS['make_skins_dlc']()}")

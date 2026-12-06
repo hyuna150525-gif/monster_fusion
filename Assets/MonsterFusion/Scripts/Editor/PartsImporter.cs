@@ -30,7 +30,7 @@ namespace MonsterFusion.EditorTools
                     var path = AssetDatabase.GUIDToAssetPath(guids[i]);
                     var name = Path.GetFileNameWithoutExtension(path);           // torso_mid, acc_horns_long …
                     EditorUtility.DisplayProgressBar("Monster Fusion", "부위 가져오기: " + name, i / (float)guids.Length);
-                    bool acc = name.StartsWith("acc_");
+                    bool acc = name.StartsWith("acc_") || name.StartsWith("shell_") || name.StartsWith("antenna_");
                     int size = name.StartsWith("torso") || name.StartsWith("head") || name == "researcher" || name.StartsWith("boss_") ? 2048 : 1024;
                     var alb = Tex($"{TexDir}/{name}_albedo.png", false, true, size);
                     var nrm = Tex($"{TexDir}/{name}_normal.png", true, false, size);

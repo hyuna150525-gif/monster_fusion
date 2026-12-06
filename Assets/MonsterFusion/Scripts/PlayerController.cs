@@ -40,6 +40,12 @@ namespace MonsterFusion
                 run = kb.leftShiftKey.isPressed;
                 jump = kb.spaceKey.wasPressedThisFrame;
             }
+            if (MobileControls.Active && !blocked)
+            {
+                input += MobileControls.Move;
+                run |= MobileControls.Run;
+                jump |= MobileControls.TakeJump();
+            }
             input = Vector2.ClampMagnitude(input, 1);
 
             Vector3 fwd = cam ? Vector3.ProjectOnPlane(cam.forward, Vector3.up).normalized : Vector3.forward;

@@ -146,7 +146,7 @@ namespace MonsterFusion
         {
             if (!mat)
             {
-                mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                mat = new Material(Fx.FindShader("Universal Render Pipeline/Unlit"));
                 mat.SetFloat("_Surface", 1); mat.SetFloat("_Blend", 0); mat.SetOverrideTag("RenderType", "Transparent"); mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha); mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
                 mat.SetFloat("_ZWrite", 0); mat.SetFloat("_Cull", 0); mat.renderQueue = 3010;

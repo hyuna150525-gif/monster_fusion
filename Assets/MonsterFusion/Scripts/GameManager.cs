@@ -104,15 +104,31 @@ namespace MonsterFusion
         public int MainBossesDown => D.bossesDown.FindAll(id => Combat.Bosses.Exists(b => b.id == id)).Count;
 
         /// <summary>Sends a monster out of the lab to fight a boss in the ruined city (the player controls it).</summary>
-        public bool Sortie(MonsterInst m, BossDef boss, out string why)
+        public bool Sortie(MonsterInst m, BossDef boss, out string why, MonsterInst m2 = null)
         {
             why = null;
             if (m == null || held.Contains(m.uid) || !D.owned.Contains(m)) { why = "출격할 수 없는 몬스터입니다."; return false; }
+            if (m2 != null && (m2 == m || held.Contains(m2.uid) || !D.owned.Contains(m2))) { why = "2P 몬스터를 출격시킬 수 없습니다."; return false; }
+            if (m2 != null && boss != null && !Combat.CanFight(m2.g, boss, out why)) { why = "2P: " + why; return false; }
             if (boss == null || !BossUnlocked(boss)) { why = boss != null && boss.dlc ? $"추가 콘텐츠 「{MonsterDB.DlcName}」가 필요합니다." : "아직 위치가 밝혀지지 않은 침략자입니다."; return false; }
             if (!Combat.CanFight(m.g, boss, out why)) return false;
             BattleSetup.Pending = new BattleSetup { uid = m.uid, genome = m.g.Clone(), label = m.Label, bossId = boss.id };
+            if (m2 != null) { BattleSetup.Pending.uid2 = m2.uid; BattleSetup.Pending.genome2 = m2.g.Clone(); BattleSetup.Pending.label2 = m2.Label; }
             DlcCached = D.dlc;
             D.battles++;
+            Save();
+            UnityEngine.SceneManagement.SceneManager.LoadScene("Outside");
+            return true;
+        }
+
+        /// <summary>Possession machine: take control of a monster in the training ground (no risk, no reward).</summary>
+        public bool Possess(MonsterInst m, out string why)
+        {
+            why = null;
+            if (m == null || !D.owned.Contains(m)) { why = "빙의할 수 없는 몬스터입니다."; return false; }
+            BattleSetup.Pending = new BattleSetup { uid = m.uid, genome = m.g.Clone(), label = m.Label, bossId = "boss_ravager", training = true };
+            BattleResult.Pending = null;
+            DlcCached = D.dlc;
             Save();
             UnityEngine.SceneManagement.SceneManager.LoadScene("Outside");
             return true;
@@ -129,7 +145,9 @@ namespace MonsterFusion
                 // a monster that falls to a boss is lost for good
                 var lost = D.owned.Find(x => x.uid == r.uid);
                 if (lost != null) { D.owned.Remove(lost); Removed?.Invoke(lost); }
-                Say($"{r.label}이(가) {boss?.name ?? "침략자"}에게 쓰러져 소멸했습니다. 더 강한 몬스터를 합성해 다시 도전하세요.");
+                if (r.coop) { var lost2 = D.owned.Find(x => x.uid == r.uid2); if (lost2 != null) { D.owned.Remove(lost2); Removed?.Invoke(lost2); } }
+                Say(r.coop ? $"{r.label}와(과) {r.label2}이(가) {boss?.name ?? "침략자"}에게 쓰러져 소멸했습니다. 더 강한 몬스터를 합성해 다시 도전하세요."
+                           : $"{r.label}이(가) {boss?.name ?? "침략자"}에게 쓰러져 소멸했습니다. 더 강한 몬스터를 합성해 다시 도전하세요.");
                 Save();
                 return;
             }

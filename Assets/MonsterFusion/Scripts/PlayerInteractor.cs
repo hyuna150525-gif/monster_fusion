@@ -9,7 +9,8 @@ namespace MonsterFusion
         public Interactable Current { get; private set; }
         Interactable[] all;
 
-        void Start() => all = FindObjectsByType<Interactable>(FindObjectsSortMode.None);
+        void Start() => Refresh();
+        public void Refresh() => all = FindObjectsByType<Interactable>(FindObjectsSortMode.None);
 
         void Update()
         {
@@ -31,7 +32,8 @@ namespace MonsterFusion
             Current = best;
 
             var kb = Keyboard.current;
-            if (best && kb != null && kb.eKey.wasPressedThisFrame && GameUI.I) GameUI.I.Open(best.station);
+            bool tap = MobileControls.Active && MobileControls.TakeInteract();
+            if (best && GameUI.I && (tap || (kb != null && kb.eKey.wasPressedThisFrame))) GameUI.I.Open(best.station);
         }
     }
 }

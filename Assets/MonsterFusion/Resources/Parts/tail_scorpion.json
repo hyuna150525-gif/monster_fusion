@@ -1,0 +1,48 @@
+{
+ "id": "tail_scorpion",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    0.00022,
+    0.59551,
+    -0.15906
+   ],
+   "d": [
+    -0.0,
+    0.20604,
+    -0.97854
+   ],
+   "up": [
+    -0.0,
+    0.97854,
+    0.20604
+   ],
+   "a": 0.08946,
+   "b": 0.08946,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.0,
+    1.2,
+    -0.22
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.1372,
+ "uvm": 0.89402,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2",
+  "tail_3",
+  "tail_4",
+  "tail_5"
+ ]
+}

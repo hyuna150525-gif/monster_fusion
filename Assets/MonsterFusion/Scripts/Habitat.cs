@@ -63,6 +63,45 @@ namespace MonsterFusion
             hit = p; normal = Vector3.up; return false;
         }
 
+        // ── perches for winged monsters: tree branches (small monsters), stumps and fallen trunks (big ones) ──
+        readonly List<(Collider c, bool tree)> perches = new List<(Collider, bool)>();
+        bool perchesFound;
+
+        public bool FindPerch(bool big, Vector3 from, out Vector3 point)
+        {
+            point = from;
+            if (!perchesFound)
+            {
+                perchesFound = true;
+                var h = Half; var c = Center;
+                foreach (var col in Physics.OverlapBox(c + Vector3.up * 5f, new Vector3(h.x + 1f, 8f, h.y + 1f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    string n = col.name.ToLowerInvariant();
+                    if (col.transform.parent) n += " " + col.transform.parent.name.ToLowerInvariant();
+                    bool tree = n.Contains("tree") && !n.Contains("stump") && !n.Contains("trunk");
+                    if (tree || n.Contains("stump") || n.Contains("trunk") || n.Contains("log")) perches.Add((col, tree));
+                }
+            }
+            if (perches.Count == 0) return false;
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                var (col, tree) = perches[Random.Range(0, perches.Count)];
+                if (!col || tree == big) continue;               // big monsters don't fit on branches
+                var b = col.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var off = Random.insideUnitCircle * Mathf.Max(b.extents.x, b.extents.z) * (tree ? .55f : .35f);
+                    var top = new Vector3(b.center.x + off.x, b.max.y + 1f, b.center.z + off.y);
+                    if (!col.Raycast(new Ray(top, Vector3.down), out var hit, b.size.y + 2f)) continue;
+                    if (hit.normal.y < .35f) continue;
+                    if (tree && hit.point.y < b.min.y + b.size.y * .35f) continue;     // a real branch, not the roots
+                    point = hit.point;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         void Spawn(MonsterInst m, bool walkIn)
         {
             if (agents.ContainsKey(m.uid)) return;

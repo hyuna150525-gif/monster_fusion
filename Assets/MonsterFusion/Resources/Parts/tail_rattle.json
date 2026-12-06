@@ -1,0 +1,48 @@
+{
+ "id": "tail_rattle",
+ "kind": "tail",
+ "length": 1.6,
+ "spineN": 3,
+ "joints": [
+  {
+   "name": "tail",
+   "slot": "tail",
+   "p": [
+    4e-05,
+    0.55461,
+    -0.12191
+   ],
+   "d": [
+    -0.0,
+    -0.18169,
+    -0.98336
+   ],
+   "up": [
+    -0.0,
+    0.98336,
+    -0.18169
+   ],
+   "a": 0.09306,
+   "b": 0.09306,
+   "root": "tail_root",
+   "chain0": "tail_0",
+   "seed": [
+    -0.0,
+    0.43,
+    -0.72
+   ],
+   "torsoBone": "spine_0"
+  }
+ ],
+ "sockets": [],
+ "lum": 0.268,
+ "uvm": 0.6723,
+ "bones": [
+  "tail_0",
+  "tail_1",
+  "tail_2",
+  "tail_3",
+  "tail_4",
+  "tail_5"
+ ]
+}

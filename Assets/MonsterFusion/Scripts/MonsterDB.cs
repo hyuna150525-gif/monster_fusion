@@ -5,11 +5,11 @@ using UnityEngine;
 namespace MonsterFusion
 {
     /// <summary>Body plan — drives the procedural locomotion style.</summary>
-    public enum Body { Quadruped, Hexapod, Amphibian, Serpent, Titan }
+    public enum Body { Quadruped, Hexapod, Amphibian, Serpent, Titan, Biped }
 
     /// <summary>Gene slots. Body genes are welded parts; ornament genes are mounted on sockets (empty = none);
     /// the skin gene is a detail texture applied by the shader.</summary>
-    public enum Gene { Torso, Head, Front, Hind, Tail, Horn, Tusk, Frill, Back, Fin, Skin, Wing, Gill, XHead, XTail }
+    public enum Gene { Torso, Head, Front, Hind, Tail, Horn, Tusk, Frill, Back, Fin, Skin, Wing, Gill, XHead, XTail, Tongue, Shell, Antenna }
 
     /// <summary>One part gene from the part library (Resources/Parts/{id}.fbx + .json; skins are textures).</summary>
     public class PartDef
@@ -21,14 +21,14 @@ namespace MonsterFusion
         public bool dlc;                                  // part of the "육지의 한계를 넘어서" expansion
         public float Eco => purify + cool + restore;
         public bool Owned => !dlc || (GameManager.I != null && GameManager.I.D.dlc) || GameManager.DlcCached;
-        public bool Available => Owned && (kind == "skin" || kind == "xhead" || kind == "xtail" || PartsLibrary.Has(id));
+        public bool Available => Owned && (kind == "skin" || kind == "xhead" || kind == "xtail" || kind == "tongue" || PartsLibrary.Has(id));
     }
 
     /// <summary>Every gene of one monster.</summary>
     [Serializable]
     public class Genome
     {
-        public string torso, head, front, hind, tail, horn, tusk, frill, back, fin, skin, wing, gill, xhead, xtail;
+        public string torso, head, front, hind, tail, horn, tusk, frill, back, fin, skin, wing, gill, xhead, xtail, tongue, shell, antenna;
         public float[] dorsal = new float[3], ventral = new float[3], accent = new float[3];
         public int gen;                         // number of fusions in its lineage
         public float boost = 1f;                // stat multiplier from mutations
@@ -43,7 +43,8 @@ namespace MonsterFusion
             {
                 Gene.Torso => torso, Gene.Head => head, Gene.Front => front, Gene.Hind => hind, Gene.Tail => tail,
                 Gene.Horn => horn, Gene.Tusk => tusk, Gene.Frill => frill, Gene.Back => back, Gene.Fin => fin, Gene.Skin => skin,
-                Gene.Wing => wing, Gene.Gill => gill, Gene.XHead => xhead, _ => xtail
+                Gene.Wing => wing, Gene.Gill => gill, Gene.XHead => xhead, Gene.XTail => xtail,
+                Gene.Tongue => tongue, Gene.Shell => shell, _ => antenna
             };
             set
             {
@@ -53,7 +54,8 @@ namespace MonsterFusion
                     case Gene.Hind: hind = value; break; case Gene.Tail: tail = value; break; case Gene.Horn: horn = value; break;
                     case Gene.Tusk: tusk = value; break; case Gene.Frill: frill = value; break; case Gene.Back: back = value; break;
                     case Gene.Fin: fin = value; break; case Gene.Skin: skin = value; break; case Gene.Wing: wing = value; break;
-                    case Gene.Gill: gill = value; break; case Gene.XHead: xhead = value; break; default: xtail = value; break;
+                    case Gene.Gill: gill = value; break; case Gene.XHead: xhead = value; break; case Gene.XTail: xtail = value; break;
+                    case Gene.Tongue: tongue = value; break; case Gene.Shell: shell = value; break; default: antenna = value; break;
                 }
             }
         }
@@ -83,17 +85,21 @@ namespace MonsterFusion
 
     public static class MonsterDB
     {
-        public const int GeneCount = 15;
+        public const int GeneCount = 18;
         public static readonly string[] GeneName = { "몸통", "머리", "앞다리", "뒷다리", "꼬리", "뿔", "엄니", "목 장식", "등", "지느러미", "피부",
-                                                     "날개", "아가미", "추가 머리", "추가 꼬리" };
+                                                     "날개", "아가미", "추가 머리", "추가 꼬리", "혀", "등껍질", "더듬이" };
         public static readonly string[] Kind = { "torso", "head", "leg", "leg", "tail", "horn", "tusk", "frill", "back", "fin", "skin",
-                                                 "wing", "gill", "xhead", "xtail" };
+                                                 "wing", "gill", "xhead", "xtail", "tongue", "shell", "antenna" };
         public static bool Optional(Gene g) => (g >= Gene.Horn && g <= Gene.Fin) || g >= Gene.Wing;
         public static string KindName(string kind) => GeneName[Array.IndexOf(Kind, kind)];
         public const int DlcPrice = 500;
         public const string DlcName = "육지의 한계를 넘어서";
         public static readonly float[] Tiers = { 0, 20, 35, 50 };
         public const float GenGrowth = 1.22f;     // stat multiplier per generation
+        public const float MaxMul = 3f;           // limit of generation × mutation growth (reached around the 5th-6th fusion)
+        /// <summary>Stat multiplier from fusions and mutations, capped so endless fusing can't trivialise the bosses.</summary>
+        public static float StatMul(int gen, float boost) => Mathf.Min(MaxMul, Mathf.Pow(GenGrowth, gen) * boost);
+        public static bool AtMaxMul(Genome g) => Mathf.Pow(GenGrowth, g.gen) * g.boost >= MaxMul;
         public const float GaiaThreshold = 25f;   // purify, cool and restore must all reach this
 
         static PartDef P(string id, string kind, string name, string adj, float pu, float co, float re, float inc, float unlock, string desc,
@@ -148,6 +154,44 @@ namespace MonsterFusion
             P("skin_chitin", "skin", "키틴 껍질", "", 2, 0, 1, 1, 0, "광택이 도는 단단한 껍질."),
             P("skin_smooth", "skin", "점액 피부", "", 2, 1, 0, 1, 20, "촉촉하고 매끈한 피부. 점액이 중금속을 붙잡는다."),
             P("skin_scutes", "skin", "갑옷 비늘", "", 0, 0, 3, 1, 20, "두껍고 큰 골편. 어떤 충격도 견딘다."),
+            // ── 새 유전자 (기본 게임) ──
+            P("torso_raptor", "torso", "랩터 몸통", "두발", 2, 3, 1, 7, 0, "두 다리로 서서 꼬리로 균형을 잡는 날렵한 몸. 앞다리가 없다.", 1.15f, Body.Biped),
+            P("torso_upright", "torso", "직립 몸통", "직립", 2, 1, 4, 8, 20, "곰처럼 두 발로 우뚝 선 거대한 상체. 앞다리가 없다.", 1f, Body.Biped),
+            P("torso_hound", "torso", "사냥개 몸통", "날쌘", 2, 3, 1, 7, 0, "깊은 가슴과 잘록한 허리. 네 다리로 가장 빨리 달린다.", 1.1f),
+            P("torso_low", "torso", "넓적한 몸통", "넓적한", 2, 1, 3, 8, 20, "땅에 붙은 넓고 낮은 몸. 네 다리를 옆으로 벌리고 기어간다.", 1f, Body.Amphibian),
+            P("head_viper", "head", "독사 머리", "", 3, 1, 1, 6, 0, "납작한 삼각 머리와 접히는 긴 독니. 한 번 물면 독이 퍼진다."),
+            P("head_boar", "head", "멧돼지 머리", "", 0, 2, 4, 6, 20, "넓은 코와 두꺼운 이마. 무엇이든 들이받아 넘어뜨린다."),
+            P("head_mantis", "head", "사마귀 머리", "", 3, 2, 0, 6, 20, "커다란 겹눈의 삼각 머리. 움직이는 것은 놓치지 않는다."),
+            P("head_raptor", "head", "랩터 머리", "", 2, 2, 1, 6, 0, "길고 좁은 주둥이에 갈고리 이빨. 무리 지어 사냥한다."),
+            P("head_bat", "head", "박쥐 머리", "", 2, 2, 1, 6, 20, "커다란 귀와 들창코. 초음파로 적을 어지럽힌다."),
+            P("head_ape", "head", "유인원 머리", "", 1, 2, 3, 7, 20, "튀어나온 눈썹뼈와 짧은 얼굴. 포효로 땅을 울린다."),
+            P("head_chameleon", "head", "카멜레온 머리", "", 2, 2, 2, 6, 35, "투구 같은 볏과 따로 도는 두 눈. 숨어 있다가 덮친다."),
+            P("head_dragon", "head", "용 머리", "", 3, 1, 2, 8, 35, "가시 돋은 눈썹과 긴 주둥이. 목 깊은 곳에서 불길이 끓는다."),
+            P("leg_hoof", "leg", "발굽 다리", "발굽", 0, 2, 2, 2, 0, "가늘고 긴 다리 끝의 단단한 발굽. 지치지 않고 달린다.", 1.5f),
+            P("leg_frog", "leg", "개구리 다리", "개구리발", 2, 1, 1, 2, 20, "두꺼운 허벅지와 물갈퀴 발. 엄청난 높이로 뛰어오른다.", 1.15f),
+            P("leg_crab", "leg", "갑각 다리", "갑각다리", 1, 3, 1, 3, 35, "뾰족한 끝의 단단한 갑각 다리. 땅을 찍어 버틴다.", .9f),
+            P("tail_rattle", "tail", "방울 꼬리", "방울꼬리", 1, 2, 1, 2, 0, "끝에 마른 방울이 달린 꼬리. 흔들면 적이 움츠러든다."),
+            P("tail_blade", "tail", "칼날 꼬리", "칼꼬리", 2, 1, 1, 3, 20, "끝에 납작한 뼈 칼날이 달린 꼬리. 휘두르면 바람이 갈라진다."),
+            P("tail_scorpion", "tail", "전갈 꼬리", "전갈꼬리", 4, 1, 0, 3, 35, "머리 위로 말아 올린 마디 꼬리와 독침."),
+            P("acc_horns_crown", "horn", "왕관 뿔", "왕관뿔", 1, 2, 2, 2, 0, "머리 위에 둥글게 돋은 짧은 뿔 다발."),
+            P("acc_horns_ram", "horn", "나선 뿔", "나선뿔", 0, 2, 4, 2, 20, "귀 옆으로 크게 말린 숫양의 뿔. 박치기에 강하다."),
+            P("acc_horns_antler", "horn", "사슴뿔", "가지뿔", 1, 3, 2, 3, 35, "나뭇가지처럼 갈라진 거대한 뿔."),
+            P("acc_tusks_boar", "tusk", "멧돼지 엄니", "외엄니", 1, 1, 3, 2, 0, "입가에서 위로 휘어 오른 짧고 굵은 엄니."),
+            P("acc_fangs_venom", "tusk", "독 이빨", "독니", 4, 0, 0, 2, 20, "바늘처럼 가는 독 이빨. 물면 끝에서 독이 흘러든다."),
+            P("acc_frill_mane", "frill", "갈기", "갈기", 1, 2, 2, 2, 0, "목을 덮은 굵은 갈기. 화가 나면 곤두선다."),
+            P("acc_frill_spiked", "frill", "가시 목깃", "가시목", 1, 2, 2, 2, 20, "목 둘레로 방사형 가시가 돋은 깃."),
+            P("acc_back_quills", "back", "고슴도치 가시", "가시털", 2, 2, 1, 2, 20, "등을 빽빽하게 덮은 가는 가시. 날려 보낼 수도 있다."),
+            P("acc_back_crystal", "back", "수정 등", "수정등", 3, 2, 1, 4, 50, "등뼈를 따라 자라난 빛나는 수정. 빛을 모아 쏜다."),
+            P("acc_fins_spined", "fin", "가시 지느러미", "가시지느러미", 2, 2, 1, 2, 35, "가시 같은 줄기가 막 밖으로 튀어나온 지느러미."),
+            P("skin_bark", "skin", "나무껍질 피부", "", 0, 2, 2, 1, 20, "갈라진 나무껍질 같은 두꺼운 피부. 상처가 금방 굳는다."),
+            P("skin_hex", "skin", "벌집 갑각", "", 1, 2, 1, 1, 35, "육각형 판이 맞물린 갑각. 충격을 고르게 나눈다."),
+            // ── 새 유전자 종류: 혀 · 등껍질 · 더듬이 ──
+            P("tongue_frog", "tongue", "개구리 혀", "긴혀", 2, 1, 2, 2, 0, "끈적한 혀를 번개처럼 쏘아 적을 붙잡는다."),
+            P("tongue_chameleon", "tongue", "카멜레온 혀", "카멜레온", 3, 1, 1, 3, 35, "몸길이보다 긴 혀. 아주 먼 곳의 적까지 낚아챈다."),
+            P("shell_turtle", "shell", "거북 등껍질", "등딱지", 0, 5, 2, 2, 0, "등을 덮은 두꺼운 껍질. 몸을 웅크리면 어떤 공격도 막는다."),
+            P("shell_spiked", "shell", "가시 등딱지", "가시딱지", 1, 4, 1, 3, 35, "가시가 솟은 등껍질. 부딪친 적이 다친다."),
+            P("antenna_long", "antenna", "긴 더듬이", "더듬이", 1, 1, 1, 2, 0, "머리 위로 길게 뻗은 더듬이. 적의 움직임을 미리 읽는다."),
+            P("antenna_plume", "antenna", "깃털 더듬이", "깃더듬이", 1, 1, 2, 2, 20, "나방처럼 넓은 깃털 더듬이. 바람을 읽어 몸이 가벼워진다."),
             // ── 추가 콘텐츠: 육지의 한계를 넘어서 ──
             X("acc_wings_membrane", "wing", "용의 날개", "날개달린", 2, 1, 2, 3, "뼈대 사이에 막이 펼쳐진 거대한 날개. 하늘로 솟구쳤다가 내리꽂는다."),
             X("acc_wings_insect", "wing", "곤충 날개", "투명날개", 1, 2, 1, 3, "얇고 빠른 두 쌍의 날개. 공중에서 재빠르게 몸을 피한다."),
@@ -188,18 +232,24 @@ namespace MonsterFusion
             "skin_smooth" => (.22f, .6f, .7f, .3f),
             "skin_denticle" => (.08f, .8f, .55f, .35f),
             "skin_feather" => (.3f, 1.0f, .3f, .6f),
+            "skin_bark" => (.45f, 1.1f, .2f, .7f),
+            "skin_hex" => (.35f, .9f, .6f, .6f),
             _ => (.2f, 0f, .4f, 0f),
         };
 
         static readonly Dictionary<string, string> Noun = new Dictionary<string, string>
         {
             { "head_predator", "악어룡" }, { "head_beast", "사냥수" }, { "head_amphibian", "늪두꺼비" }, { "head_insect", "갑충" }, { "head_heavy", "거수" },
-            { "head_beak", "괴조" }, { "head_shark", "해룡" }, { "head_angler", "심해어" }
+            { "head_beak", "괴조" }, { "head_shark", "해룡" }, { "head_angler", "심해어" },
+            { "head_raptor", "랩터" }, { "head_bat", "박쥐수" }, { "head_ape", "거인원" }, { "head_chameleon", "카멜레온" },
+            { "head_viper", "독사룡" }, { "head_boar", "저돌수" }, { "head_mantis", "사마귀" }, { "head_dragon", "화룡" }
         };
         static readonly Dictionary<string, string> Eng = new Dictionary<string, string>
         {
             { "head_predator", "Drake" }, { "head_beast", "Hound" }, { "head_amphibian", "Toad" }, { "head_insect", "Beetle" }, { "head_heavy", "Behemoth" },
-            { "head_beak", "Roc" }, { "head_shark", "Leviathan" }, { "head_angler", "Angler" }
+            { "head_beak", "Roc" }, { "head_shark", "Leviathan" }, { "head_angler", "Angler" },
+            { "head_raptor", "Raptor" }, { "head_bat", "Bat" }, { "head_ape", "Ape" }, { "head_chameleon", "Chameleon" },
+            { "head_viper", "Viper" }, { "head_boar", "Tusker" }, { "head_mantis", "Mantis" }, { "head_dragon", "Dragon" }
         };
 
         static Dictionary<string, PartDef> map;
@@ -217,7 +267,7 @@ namespace MonsterFusion
         public static Traits Evaluate(Genome g)
         {
             var t = new Traits { gen = g.gen };
-            float mul = Mathf.Pow(GenGrowth, g.gen) * g.boost;
+            float mul = StatMul(g.gen, g.boost);
             for (int i = 0; i < GeneCount; i++)
             {
                 var s = Get(g[(Gene)i]);
@@ -235,7 +285,7 @@ namespace MonsterFusion
             t.IsGaia = t.purify >= GaiaThreshold && t.cool >= GaiaThreshold && t.restore >= GaiaThreshold;
             // name: up to two striking features + the head's creature noun
             var adj = new List<string>();
-            foreach (var gene in new[] { Gene.XHead, Gene.Wing, Gene.Back, Gene.Frill, Gene.Horn, Gene.Tusk, Gene.Gill, Gene.XTail, Gene.Fin, Gene.Tail, Gene.Front, Gene.Torso })
+            foreach (var gene in new[] { Gene.XHead, Gene.Wing, Gene.Shell, Gene.Back, Gene.Frill, Gene.Horn, Gene.Tusk, Gene.Gill, Gene.XTail, Gene.Fin, Gene.Tail, Gene.Front, Gene.Torso })
             {
                 var p = Get(g[gene]);
                 if (p != null && !string.IsNullOrEmpty(p.adj) && !adj.Contains(p.adj)) adj.Add(p.adj);
@@ -273,8 +323,9 @@ namespace MonsterFusion
             g.torso = Id("torso"); g.head = Id("head"); g.front = Id("leg");
             g.hind = rnd.NextDouble() < .7 ? g.front : Id("leg");
             if (g.torso == "torso_hexa" && rnd.NextDouble() < .6) g.front = g.hind = "leg_insect";
+            if (Get(g.torso)?.body == Body.Biped) g.hind = g.front;          // two legs: one leg gene shows
             g.tail = Id("tail"); g.skin = Id("skin");
-            var orn = new List<Gene> { Gene.Horn, Gene.Tusk, Gene.Frill, Gene.Back, Gene.Fin };
+            var orn = new List<Gene> { Gene.Horn, Gene.Tusk, Gene.Frill, Gene.Back, Gene.Fin, Gene.Tongue, Gene.Shell, Gene.Antenna };
             if (GameManager.I != null && GameManager.I.D.dlc) orn.AddRange(new[] { Gene.Wing, Gene.Gill, Gene.XHead, Gene.XTail });
             int n = premium ? 2 + rnd.Next(2) : rnd.Next(2);
             for (int i = 0; i < n && orn.Count > 0; i++)
@@ -366,7 +417,7 @@ namespace MonsterFusion
                 var vb = pb != null ? new Vector3(pb.purify, pb.cool, pb.restore) : Vector3.zero;
                 lo += Vector3.Min(va, vb); hi += Vector3.Max(va, vb);
             }
-            float mul = Mathf.Pow(GenGrowth, Mathf.Max(a.gen, b.gen) + 1) * Mathf.Max(1f, (a.boost + b.boost) * .5f);
+            float mul = StatMul(Mathf.Max(a.gen, b.gen) + 1, Mathf.Max(1f, (a.boost + b.boost) * .5f));
             return (lo * mul, hi * mul);
         }
 

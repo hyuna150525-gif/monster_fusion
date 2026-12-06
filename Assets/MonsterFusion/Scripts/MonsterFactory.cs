@@ -116,6 +116,8 @@ namespace MonsterFusion
             VirtualSockets(body.transform, mounts);
             Ornament(g, g.wing, mounts);
             Ornament(g, g.gill, mounts);
+            Ornament(g, g.shell, mounts);
+            Ornament(g, g.antenna, mounts);
 
             ApplyFixes(body.transform, fixes, .85f);
             if (feet.Count > 0)
@@ -174,7 +176,7 @@ namespace MonsterFusion
             n == "head" ? "head" + sfx : n == "jaw" ? "jaw" + sfx : n;
 
         /// <summary>Mount points not baked into the parts: wings on the shoulders (from the front back socket),
-        /// gills on the sides of the skull base (from the frill socket).</summary>
+        /// gills and antennae on the skull (from the frill socket).</summary>
         static void VirtualSockets(Transform body, Dictionary<string, (Transform t, SocketData s)> mounts)
         {
             void Add(string name, (Transform t, SocketData s) from, Vector3 offset, Vector3 n, float size, bool mirror)
@@ -191,6 +193,11 @@ namespace MonsterFusion
             if (mounts.TryGetValue("frill", out var fr))
                 foreach (var sd in new[] { -1, 1 })
                     Add(sd < 0 ? "gill_L" : "gill_R", fr, body.right * sd * fr.s.s * .85f - body.up * fr.s.s * .2f, body.right * sd - body.forward * .25f, fr.s.s, sd > 0);
+            // 더듬이 gene: on top of the skull, just in front of the frill
+            if (mounts.TryGetValue("frill", out var fa))
+                foreach (var sd in new[] { -1, 1 })
+                    Add(sd < 0 ? "antenna_L" : "antenna_R", fa, body.right * sd * fa.s.s * .35f + body.up * fa.s.s * .35f + body.forward * fa.s.s * .45f,
+                        body.up + body.right * sd * .25f, fa.s.s, sd > 0);
         }
 
         static void Ornament(Genome g, string id, Dictionary<string, (Transform t, SocketData s)> mounts)
@@ -210,6 +217,8 @@ namespace MonsterFusion
                 case "back_mid": names.Add("back_3"); break;
                 case "wing_pair": names.Add("wing_L"); names.Add("wing_R"); break;
                 case "gill_pair": names.Add("gill_L"); names.Add("gill_R"); break;
+                case "antenna_pair": names.Add("antenna_L"); names.Add("antenna_R"); break;
+                case "shell": names.Add("back_3"); break;
             }
             int n = names.Count;
             for (int i = 0; i < n; i++)

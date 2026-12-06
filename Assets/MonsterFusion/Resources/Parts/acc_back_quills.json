@@ -1,0 +1,9 @@
+{
+ "id": "acc_back_quills",
+ "kind": "acc",
+ "ref": 0.1,
+ "lum": 0.3,
+ "uvm": 0.3558,
+ "mount": "back_row",
+ "spacing": 0.1
+}

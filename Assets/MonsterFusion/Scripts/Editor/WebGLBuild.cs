@@ -54,6 +54,43 @@ namespace MonsterFusion.EditorTools
             Log("done");
         }
 
+        /// <summary>Diagnostic build: battle scene only, development build with full exceptions, uncompressed,
+        /// into the folder given by -diagOut (batch mode). Used to read the browser console of the battle.</summary>
+        [MenuItem("Monster Fusion/Dev/WebGL Diagnostic Build (battle only)")]
+        public static void BuildDiag()
+        {
+            File.WriteAllText(LogPath, "");
+            Log("diag start");
+            Prepare();
+            var args = System.Environment.GetCommandLineArgs();
+            int ai = System.Array.IndexOf(args, "-diagOut");
+            string outDir = ai >= 0 && ai + 1 < args.Length ? args[ai + 1] : Path.GetFullPath("Temp/webgl_diag");
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+            PlayerSettings.WebGL.decompressionFallback = false;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.FullWithStacktrace;
+            if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/MonsterFusion/Scenes/Outside.unity" },
+                locationPathName = outDir,
+                target = BuildTarget.WebGL,
+                targetGroup = BuildTargetGroup.WebGL,
+                options = BuildOptions.Development,
+            });
+            Log($"DIAG RESULT {report.summary.result} errors {report.summary.totalErrors}");
+            foreach (var st in report.steps)
+                foreach (var msg in st.messages)
+                    if (msg.type == LogType.Error || msg.type == LogType.Exception) Log("ERR " + msg.content);
+            // put the real settings back
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
+            PlayerSettings.WebGL.decompressionFallback = true;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
+            EditorBuildSettings.scenes = new[] { "Assets/MonsterFusion/Scenes/Lab.unity", "Assets/MonsterFusion/Scenes/Outside.unity" }
+                .Select(p => new EditorBuildSettingsScene(p, true)).ToArray();
+            AssetDatabase.SaveAssets();
+            Log("diag done");
+        }
+
         /// <summary>Unity 6000.0.35 bug: with decompression fallback the loader always downloads "workerUrl"
         /// (only multithreaded builds have one), throws on the undefined URL and never loads the data file.
         /// Replace that download with a resolved promise.</summary>

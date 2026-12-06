@@ -311,6 +311,7 @@ namespace MonsterFusion
                 case Station.Fusion: windowTitle.text = "유전자 합성 콘솔"; BuildFusion(); break;
                 case Station.Release: windowTitle.text = "출격 게이트 — 침략자와 싸우거나 판매하기"; BuildRelease(); break;
                 case Station.Archive: windowTitle.text = "유전자 도감"; BuildArchive(); break;
+                case Station.Possess: windowTitle.text = "빙의 기계 — 몬스터 조종 테스트"; BuildPossess(); break;
             }
         }
 
@@ -341,7 +342,7 @@ namespace MonsterFusion
         string Genes(Genome g)
         {
             var sb = new System.Text.StringBuilder();
-            foreach (var gene in new[] { Gene.Torso, Gene.Head, Gene.XHead, Gene.Front, Gene.Tail, Gene.XTail, Gene.Wing, Gene.Horn, Gene.Tusk, Gene.Frill, Gene.Gill, Gene.Back, Gene.Fin, Gene.Skin })
+            foreach (var gene in new[] { Gene.Torso, Gene.Head, Gene.XHead, Gene.Front, Gene.Tail, Gene.XTail, Gene.Wing, Gene.Horn, Gene.Tusk, Gene.Frill, Gene.Gill, Gene.Back, Gene.Fin, Gene.Tongue, Gene.Shell, Gene.Antenna, Gene.Skin })
             {
                 var p = MonsterDB.Get(g[gene]);
                 if (p == null) continue;
@@ -445,12 +446,16 @@ namespace MonsterFusion
             var tb = new System.Text.StringBuilder("<color=#8a9a96>유전자는 부위마다 A 또는 B에서 무작위로 물려받습니다.</color>\n");
             for (int i = 0; i < MonsterDB.GeneCount; i++)
             {
+                if (string.IsNullOrEmpty(A.g[(Gene)i]) && string.IsNullOrEmpty(B.g[(Gene)i])) continue;   // neither parent has it
                 string na = PartName(A.g[(Gene)i]), nb = PartName(B.g[(Gene)i]);
                 string choice = na == nb ? $"<color=#cfe7df>{na}</color> <color=#7fbfb4>(확정)</color>"
                                          : $"<color=#cfe7df>{na}</color>  <color=#5f7a74>또는</color>  <color=#cfe7df>{nb}</color>";
                 tb.Append($"<color=#8a9a96>{MonsterDB.GeneName[i]}</color>   {choice}\n");
             }
             tb.Append("<color=#8a9a96>체색</color>   A · B · 혼합 중 하나");
+            int cg = Mathf.Max(A.g.gen, B.g.gen) + 1; float cb = Mathf.Max(1f, (A.g.boost + B.g.boost) * .5f);
+            if (Mathf.Pow(MonsterDB.GenGrowth, cg) * cb >= MonsterDB.MaxMul)
+                tb.Append("\n<color=#ffd860>성장 한도 도달 — 세대가 올라가도 능력치 배율은 더 오르지 않습니다 (최대 ×" + MonsterDB.MaxMul.ToString("0.#") + ")</color>");
             var gt = Txt(mid, tb.ToString(), 15, TextC); Place(gt.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(500, 300));
             gt.lineSpacing = 1.05f;
             float y = 312;
@@ -481,6 +486,7 @@ namespace MonsterFusion
 
         // ── release ──
         int bossPick = -1;
+        bool coop; int coopFirst = -1;          // same-screen 2-player sortie: player 1's pick
 
         void BuildRelease()
         {
@@ -492,7 +498,11 @@ namespace MonsterFusion
             var boss = all[bossPick];
             var info = Txt(windowBody, "출격한 몬스터는 연구소 밖 폐허 도시에서 침략자와 싸웁니다. <b>전투 중에는 몬스터를 직접 조종합니다.</b> " +
                                        "몬스터가 가진 부위에 따라 쓸 수 있는 기술이 달라집니다. 판매하면 다른 연구소에 넘기고 코인을 받습니다.", 17, Dim);
-            Place(info.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(1180, 50));
+            Place(info.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(930, 50));
+            var co = Btn(windowBody, coop ? "2인 협동: <b>켜짐</b>" : "2인 협동: 꺼짐", () => { coop = !coop; coopFirst = -1; RefreshWindow(); }, true, 18);
+            Place((RectTransform)co.transform, new Vector2(1, 1), new Vector2(0, 0), new Vector2(230, 46), new Vector2(1, 1));
+            co.GetComponent<Image>().color = coop ? new Color(.15f, .38f, .5f) : new Color(.18f, .22f, .24f);
+            if (coop && gm.D.owned.Find(x => x.uid == coopFirst) == null) coopFirst = -1;
             // boss selection
             var row = Node(windowBody, "Bosses"); Place(row, new Vector2(0, 1), new Vector2(0, -56), new Vector2(1180, 118), new Vector2(0, 1));
             float cw = 1180f / all.Count;
@@ -519,16 +529,54 @@ namespace MonsterFusion
                 var c = Card(list, 104, s.tint);
                 var n = Txt(c.transform, $"<b>{m.Label}</b>  <size=14><color=#8a9a96>{s.gen}세대 · {MonsterDB.SizeLabel(m.g)} · {Genes(m.g)}</color></size>", 21, Color.white);
                 Place(n.rectTransform, new Vector2(0, 1), new Vector2(22, -10), new Vector2(760, 30));
-                var moves = $"체력 {fs.maxHp:0} · {Combat.AtkName} {fs.atk:0} · {Combat.DefName} {fs.def:0}   " +
-                            $"<color=#9fd6c8>기술: {fs.basic.name} / {fs.tail.name} / {fs.legs.name}{(fs.special != null ? " / " + fs.special.name : "")}</color>";
+                string Cap(float v, float max) => v >= max - .01f ? " <color=#ffd860>(최대)</color>" : "";
+                var moves = $"체력 {fs.maxHp:0}{Cap(fs.maxHp, Combat.MaxHp)} · {Combat.AtkName} {fs.atk:0}{Cap(fs.atk, Combat.MaxAtk)} · {Combat.DefName} {fs.def:0}{Cap(fs.def, Combat.MaxDef)}   " +
+                            $"<color=#9fd6c8>기술: {fs.basic.name} / {fs.tail.name} / {fs.legs.name}{(fs.special != null ? " / " + fs.special.name : "")}{(fs.tongue != null ? " / " + fs.tongue.name : "")}</color>";
                 var gt = Txt(c.transform, moves, 15, TextC); Place(gt.rectTransform, new Vector2(0, 0), new Vector2(22, 12), new Vector2(760, 50), new Vector2(0, 0));
                 bool fit = Combat.CanFight(m.g, boss, out _);
-                var b = Btn(c.transform, fit ? "출격" : (boss.need == "fin" ? "지느러미 필요" : "날개 필요"), () => { if (!gm.Sortie(m, boss, out var why)) Log($"<color=#ff9a66>{why}</color>"); }, fit, fit ? 21 : 17);
+                string label = fit ? "출격" : (boss.need == "fin" ? "지느러미 필요" : "날개 필요");
+                System.Action go = () => { if (!gm.Sortie(m, boss, out var why)) Log($"<color=#ff9a66>{why}</color>"); };
+                if (coop && fit)
+                {
+                    // co-op: first pick = player 1, then any other card sends both out with that one as player 2
+                    var first = gm.D.owned.Find(x => x.uid == coopFirst);
+                    if (first == null) { label = "1P로 선택"; go = () => { coopFirst = m.uid; Log($"1P: {m.Label} — 이제 2P 몬스터를 고르세요."); RefreshWindow(); }; }
+                    else if (first == m) { label = "1P 선택 취소"; go = () => { coopFirst = -1; RefreshWindow(); }; }
+                    else { label = "2P로 출격"; go = () => { if (!gm.Sortie(first, boss, out var why, m)) Log($"<color=#ff9a66>{why}</color>"); }; }
+                }
+                var b = Btn(c.transform, label, () => go(), fit, fit ? (label.Length > 4 ? 18 : 21) : 17);
                 Place((RectTransform)b.transform, new Vector2(1, .5f), new Vector2(-20, 0), new Vector2(170, 62));
-                b.GetComponent<Image>().color = new Color(.45f, .16f, .1f);
+                b.GetComponent<Image>().color = coop && m.uid == coopFirst ? new Color(.15f, .38f, .5f) : new Color(.45f, .16f, .1f);
                 var sell = Btn(c.transform, $"판매  +{MonsterDB.SellPrice(s)}", () => { gm.Sell(m); RefreshWindow(); }, true, 18);
                 Place((RectTransform)sell.transform, new Vector2(1, .5f), new Vector2(-198, 0), new Vector2(170, 62));
                 sell.GetComponent<Image>().color = new Color(.32f, .27f, .12f);
+            }
+        }
+
+        // ── possession machine ──
+        void BuildPossess()
+        {
+            var info = Txt(windowBody, "헬멧을 쓰고 몬스터에게 <b>빙의</b>하면 훈련장에서 직접 조종해 볼 수 있습니다. " +
+                                       "훈련용 침략자는 반격하지 않고, 몬스터는 다치거나 소멸하지 않습니다. 보상도 없습니다.", 17, Dim);
+            Place(info.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(1180, 50));
+            var body = Node(windowBody, "List"); Stretch(body, 0, 60, 0, 0);
+            var list = ScrollList(body);
+            var owned = new List<MonsterInst>(gm.D.owned);
+            if (owned.Count == 0) Txt(list, "빙의할 몬스터가 없습니다. 먼저 몬스터를 주문하거나 합성하세요.", 20, Dim).Also(t => LE(t, 40));
+            owned.Sort((x, y) => y.S.Eco.CompareTo(x.S.Eco));
+            foreach (var m in owned)
+            {
+                var s = m.S;
+                var fs = Combat.Stats(m.g, s);
+                var c = Card(list, 96, s.tint);
+                var n = Txt(c.transform, $"<b>{m.Label}</b>  <size=14><color=#8a9a96>{s.gen}세대 · {MonsterDB.SizeLabel(m.g)}{(gm.held.Contains(m.uid) ? " · 수조 안" : "")}</color></size>", 21, Color.white);
+                Place(n.rectTransform, new Vector2(0, 1), new Vector2(22, -10), new Vector2(900, 30));
+                var moves = $"체력 {fs.maxHp:0} · {Combat.AtkName} {fs.atk:0} · {Combat.DefName} {fs.def:0} · 속도 {fs.speed:0.0}   " +
+                            $"<color=#9fd6c8>기술: {fs.basic.name} / {fs.tail.name} / {fs.legs.name}{(fs.special != null ? " / " + fs.special.name : "")}{(fs.tongue != null ? " / " + fs.tongue.name : "")}</color>";
+                var gt = Txt(c.transform, moves, 15, TextC); Place(gt.rectTransform, new Vector2(0, 0), new Vector2(22, 10), new Vector2(940, 46), new Vector2(0, 0));
+                var b = Btn(c.transform, "빙의", () => { if (!gm.Possess(m, out var why)) Log($"<color=#ff9a66>{why}</color>"); }, true, 22);
+                Place((RectTransform)b.transform, new Vector2(1, .5f), new Vector2(-20, 0), new Vector2(170, 60));
+                b.GetComponent<Image>().color = new Color(.32f, .16f, .45f);
             }
         }
 

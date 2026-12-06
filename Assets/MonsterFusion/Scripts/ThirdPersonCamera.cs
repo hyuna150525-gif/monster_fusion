@@ -10,9 +10,11 @@ namespace MonsterFusion
     public class ThirdPersonCamera : MonoBehaviour
     {
         public Transform target;
+        public int player;                  // co-op: 1 = player 2's split-screen camera (gamepad stick / follows behind)
         public Vector3 pivotOffset = new Vector3(0, 1.55f, 0);
         public float shoulder = .45f;
         public float distance = 3.2f, minDistance = 1.4f, maxDistance = 6f;
+        public float touchSensitivity = .22f;
         public float sensitivity = .12f, minPitch = -35f, maxPitch = 70f;
         public LayerMask collide = ~0;
         public float collisionRadius = .22f;
@@ -27,11 +29,12 @@ namespace MonsterFusion
         {
             curDist = distance;
             if (target) { yaw = target.eulerAngles.y; pivot = target.position + pivotOffset; }
-            LockCursor(true);
+            if (player == 0) LockCursor(!MobileControls.Active);
         }
 
         public static void LockCursor(bool l)
         {
+            if (MobileControls.Active) l = false;          // touch screens: never capture the pointer
             Cursor.lockState = l ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !l;
         }
@@ -41,8 +44,33 @@ namespace MonsterFusion
             if (!target) return;
             // a menu is open (lab panels, or the battle result screen): leave the cursor free for the buttons
             bool blocked = (GameManager.I && GameManager.I.UIBlocking) || (BattleManager.I && BattleManager.I.Over);
-            var mouse = Mouse.current;
-            if (mouse != null && !blocked)
+            var mouse = player == 0 ? Mouse.current : null;
+            var pad = BattleManager.I ? MonsterPilot.PadFor(player) : null;
+            Vector2 stick = pad != null && !blocked ? pad.rightStick.ReadValue() : Vector2.zero;
+            if (stick.sqrMagnitude > .02f)
+            {
+                yaw += stick.x * 150f * Time.deltaTime;
+                pitch = Mathf.Clamp(pitch - stick.y * 100f * Time.deltaTime, minPitch, maxPitch);
+            }
+            else if (player == 1 && !blocked)
+            {
+                // keyboard player 2: Num7/Num9 or [ ] turn the view; otherwise it swings round behind the monster
+                var kb = Keyboard.current;
+                float turn = 0;
+                if (kb != null) { if (kb.numpad7Key.isPressed || kb.leftBracketKey.isPressed) turn -= 1; if (kb.numpad9Key.isPressed || kb.rightBracketKey.isPressed) turn += 1; }
+                if (turn != 0) yaw += turn * 110f * Time.deltaTime;
+                else if (Mathf.Abs(Mathf.DeltaAngle(yaw, target.eulerAngles.y)) < 110f)
+                    yaw = Mathf.MoveTowardsAngle(yaw, target.eulerAngles.y, 55f * Time.deltaTime);
+                pitch = Mathf.MoveTowards(pitch, 14f, 20f * Time.deltaTime);
+            }
+            if (player == 1) { }
+            else if (MobileControls.Active && !blocked)
+            {
+                Vector2 d = MobileControls.TakeLook();
+                yaw += d.x * touchSensitivity;
+                pitch = Mathf.Clamp(pitch - d.y * touchSensitivity, minPitch, maxPitch);
+            }
+            else if (mouse != null && !blocked)
             {
                 if (Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame) LockCursor(true);
                 if (Cursor.lockState == CursorLockMode.Locked)
