@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monster Fusion — Windows 다운로드</title>
+<link rel="icon" href="logo.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+         background: radial-gradient(ellipse at top, #1d2b22 0%, #0b0f0d 70%); color: #e8efe9;
+         display: flex; justify-content: center; padding: 32px 16px; }
+  main { width: 100%; max-width: 720px; text-align: center; }
+  .logo { width: 132px; height: 132px; border-radius: 28px; box-shadow: 0 10px 40px #0008; }
+  h1 { margin: 18px 0 4px; font-size: 34px; letter-spacing: .5px; }
+  .sub { margin: 0 0 24px; color: #a9bcae; }
+  .dl { display: inline-block; padding: 18px 40px; border-radius: 14px; background: #3fbf6f; color: #06140b;
+        font-size: 22px; font-weight: 700; text-decoration: none; box-shadow: 0 6px 24px #3fbf6f55; }
+  .dl:hover { background: #55d683; }
+  .meta { margin: 10px 0 4px; color: #8fa395; font-size: 14px; }
+  .status { min-height: 22px; margin: 8px 0 26px; color: #cfe8d6; font-size: 15px; }
+  .card { text-align: left; background: #121a15cc; border: 1px solid #263a2d; border-radius: 14px; padding: 18px 22px; margin: 16px 0; }
+  .card h2 { margin: 0 0 10px; font-size: 18px; }
+  ol, ul { margin: 0; padding-left: 22px; line-height: 1.8; }
+  video { width: 100%; border-radius: 12px; background: #000; }
+  .warn { color: #ffd88a; }
+  footer { margin-top: 24px; font-size: 13px; color: #6f8475; }
+  footer a { color: #8fd3a6; }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="logo.png" alt="Monster Fusion 로고">
+  <h1>Monster Fusion</h1>
+  <p class="sub">정체불명의 괴물들이 지구를 덮쳤다 — 유전자를 섞어 우리만의 괴물로 지구를 되찾아라!</p>
+
+  <a class="dl" id="dl" href="https://github.com/hyuna150525-gif/monster_fusion/releases/latest/download/MonsterFusion_Windows.zip">⬇ Windows 다운로드</a>
+  <p class="meta">Windows 10 / 11 (64비트) · ZIP 약 630MB</p>
+  <p class="status" id="status"></p>
+
+  <div class="card">
+    <h2>🛠 설치 방법</h2>
+    <ol>
+      <li><b>MonsterFusion_Windows.zip</b> 을 받아요.</li>
+      <li>파일을 오른쪽 클릭 → <b>압축 풀기</b> (압축을 풀지 않으면 실행되지 않아요).</li>
+      <li>풀린 폴더 안의 <b>MonsterFusion.exe</b> 를 실행해요.</li>
+    </ol>
+    <p class="warn">「Windows의 PC 보호」 창이 뜨면 <b>추가 정보 → 실행</b> 을 누르세요.</p>
+  </div>
+
+  <div class="card">
+    <h2>🎮 조작</h2>
+    <ul>
+      <li>WASD 이동 · Space 점프 · Shift 달리기</li>
+      <li>왼쪽 클릭 기술 사용 (휠 / 숫자 키로 기술 바꾸기) · 오른쪽 클릭 꼬리 · Q 다리 · E 특수 · R 혀</li>
+      <li>O 키: 온라인 멀티플레이 (최대 3명)</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>🎬 트레일러</h2>
+    <video controls preload="none" poster="logo.png" src="Trailer/MonsterFusion_Trailer.mp4"></video>
+  </div>
+
+  <footer>Monster Fusion · <a href="https://github.com/hyuna150525-gif/monster_fusion/releases" target="_blank" rel="noopener">모든 버전 보기</a></footer>
+</main>
+<script>
+  // 페이지를 열면 바로 다운로드가 시작된다 (안 되면 버튼을 누르면 됨)
+  var url = document.getElementById("dl").href, st = document.getElementById("status");
+  var ua = navigator.userAgent;
+  if (/Android|iPhone|iPad|iPod|CrOS/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) {
+    st.textContent = "📱 이 게임은 Windows PC에서 받을 수 있어요.";
+  } else {
+    st.textContent = "⬇ 다운로드를 시작해요… 시작되지 않으면 위 버튼을 눌러 주세요.";
+    setTimeout(function () { location.href = url; }, 800); // 다운로드 응답이라 이 페이지는 그대로 남는다
+  }
+</script>
+</body>
+</html>
