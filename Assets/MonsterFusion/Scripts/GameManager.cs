@@ -93,7 +93,7 @@ namespace MonsterFusion
             if (Coins < MonsterDB.DlcPrice) { why = $"{MonsterDB.DlcPrice} 코인이 필요합니다."; return false; }
             D.coins -= MonsterDB.DlcPrice;
             D.dlc = DlcCached = true;
-            Say($"<b>추가 콘텐츠 「{MonsterDB.DlcName}」</b> 해금! 날개·아가미·등지느러미·여러 개의 머리와 꼬리 유전자가 공급망에 풀렸습니다.");
+            Say($"<b>추가 콘텐츠 「{MonsterDB.DlcName}」</b> 해금! 날개·아가미·등지느러미·여러 개의 꼬리 유전자가 공급망에 풀렸습니다.");
             Save();
             return true;
         }
@@ -114,6 +114,22 @@ namespace MonsterFusion
             if (!Combat.CanFight(m.g, boss, out why)) return false;
             BattleSetup.Pending = new BattleSetup { uid = m.uid, genome = m.g.Clone(), label = m.Label, bossId = boss.id };
             if (m2 != null) { BattleSetup.Pending.uid2 = m2.uid; BattleSetup.Pending.genome2 = m2.g.Clone(); BattleSetup.Pending.label2 = m2.Label; }
+            DlcCached = D.dlc;
+            D.battles++;
+            Save();
+            UnityEngine.SceneManagement.SceneManager.LoadScene("Outside");
+            return true;
+        }
+
+        /// <summary>Online boss battle: every player in the room fights together, each from their own PC with their
+        /// shared monster. Same stakes as a sortie (lost on defeat, reward on victory). The host picked the boss.</summary>
+        public bool SortieOnline(MonsterInst m, BossDef boss, List<NetPilotInfo> team, int mySlot, out string why)
+        {
+            why = null;
+            if (m == null || held.Contains(m.uid) || !D.owned.Contains(m)) { why = "공유한 몬스터로 출격할 수 없습니다."; return false; }
+            if (boss == null) { why = "알 수 없는 침략자입니다."; return false; }
+            if (!Combat.CanFight(m.g, boss, out why)) return false;
+            BattleSetup.Pending = new BattleSetup { uid = m.uid, genome = m.g.Clone(), label = m.Label, bossId = boss.id, online = true, team = team, mySlot = mySlot };
             DlcCached = D.dlc;
             D.battles++;
             Save();
@@ -300,6 +316,35 @@ namespace MonsterFusion
             D.bestGen = Mathf.Max(D.bestGen, g.gen);
             held.Add(m.uid);
             Fused?.Invoke(a, b, m);
+            Save();
+            return m;
+        }
+
+        public bool CanFuseOnline(MonsterInst mine, SharedMonster theirs, out string why)
+        {
+            why = null;
+            if (mine == null || theirs == null || theirs.g == null) { why = "내 몬스터와 상대의 몬스터를 하나씩 고르세요."; return false; }
+            if (!D.owned.Contains(mine) || held.Contains(mine.uid)) { why = "탱크에서 이송 중인 몬스터입니다."; return false; }
+            int fee = MonsterDB.FusionFee(MonsterDB.Child(mine.g, theirs.g, new bool[MonsterDB.GeneCount], 0));
+            if (Coins < fee) { why = $"합성 비용 {fee} 코인이 부족합니다."; return false; }
+            return true;
+        }
+
+        /// <summary>Online fusion: my monster + another player's shared monster (theirs stays with them). My monster
+        /// is used up like in any fusion; the child may grow two or three heads. It arrives through the delivery tank.</summary>
+        public MonsterInst FuseOnline(MonsterInst mine, SharedMonster theirs)
+        {
+            if (!CanFuseOnline(mine, theirs, out var why)) { Say(why); return null; }
+            var g = MonsterDB.CombineOnline(mine.g, theirs.g, rnd, out var mutation);
+            LastMutation = mutation;
+            D.coins -= MonsterDB.FusionFee(g);
+            D.owned.Remove(mine); Removed?.Invoke(mine);
+            var m = Create(g);
+            D.fusions++;
+            D.bestGen = Mathf.Max(D.bestGen, g.gen);
+            Say($"온라인 합성 완료: <b>{m.S.name}</b> — 결과 탱크로 들어옵니다.");
+            if (Delivered != null) { held.Add(m.uid); Delivered.Invoke(m); }      // the fusion machine shows it, then calls Transfer
+            else { if (!string.IsNullOrEmpty(LastMutation)) { Say($"돌연변이! {LastMutation}"); LastMutation = null; } Added?.Invoke(m); }
             Save();
             return m;
         }

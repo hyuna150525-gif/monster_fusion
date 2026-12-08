@@ -85,6 +85,18 @@ namespace MonsterFusion
                 div.rectTransform.sizeDelta = new Vector2(6, 0); div.rectTransform.anchoredPosition = Vector2.zero;
             }
             else BuildPilot(bm.Pilot, 0, 1920f, false);
+            if (bm.Online)
+            {
+                // teammates on other PCs: name, monster and health (top-left)
+                int k = 0;
+                foreach (var p in bm.Pilots)
+                {
+                    if (!p.Remote) continue;
+                    var t = T(root, "", 19, Color.white); P(t.rectTransform, new Vector2(0, 1), new Vector2(30, -40 - k * 30), new Vector2(560, 28), new Vector2(0, 1));
+                    t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .85f);
+                    team.Add((t, p)); k++;
+                }
+            }
             mobShown = !MobileControls.Active;        // forces the first Update to apply the current mode
             if (bm.Training)
             {
@@ -194,10 +206,18 @@ namespace MonsterFusion
             var bt = T(btn.transform, "연구소로 귀환", 28, Color.white, TextAnchor.MiddleCenter); Stretch(bt.rectTransform); bt.fontStyle = FontStyle.Bold;
         }
 
+        readonly List<(Text t, MonsterPilot p)> team = new List<(Text, MonsterPilot)>();
+
         void Update()
         {
             var bm = BattleManager.I;
             if (!bm || bm.Pilot == null || !bm.Boss) return;
+            foreach (var (t, p) in team)
+            {
+                if (!p || !p.gameObject.activeSelf) { t.text = "<color=#8a9a96>(연결 끊김)</color>"; continue; }
+                string hp = p.Dead ? "<color=#ff7060>쓰러짐</color>" : $"<color=#7fe0a0>{Mathf.CeilToInt(p.Hp)}</color> / {Mathf.CeilToInt(p.S.maxHp)}";
+                t.text = $"<color=#7fd8ff>{p.Owner}</color>  {p.Label}  {hp}";
+            }
             float bk = bm.Boss.Hp / bm.Boss.def.hp;
             bossFill.rectTransform.anchorMax = new Vector2(bk, 1);
             bossTrail.rectTransform.anchorMax = new Vector2(Mathf.Lerp(bossTrail.rectTransform.anchorMax.x, bk, Time.deltaTime * 2f), 1);

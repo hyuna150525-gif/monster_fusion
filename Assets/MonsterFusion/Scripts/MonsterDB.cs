@@ -326,7 +326,8 @@ namespace MonsterFusion
             if (Get(g.torso)?.body == Body.Biped) g.hind = g.front;          // two legs: one leg gene shows
             g.tail = Id("tail"); g.skin = Id("skin");
             var orn = new List<Gene> { Gene.Horn, Gene.Tusk, Gene.Frill, Gene.Back, Gene.Fin, Gene.Tongue, Gene.Shell, Gene.Antenna };
-            if (GameManager.I != null && GameManager.I.D.dlc) orn.AddRange(new[] { Gene.Wing, Gene.Gill, Gene.XHead, Gene.XTail });
+            // extra heads never occur in the wild: only online fusion with another player's monster grows them (CombineOnline)
+            if (GameManager.I != null && GameManager.I.D.dlc) orn.AddRange(new[] { Gene.Wing, Gene.Gill, Gene.XTail });
             int n = premium ? 2 + rnd.Next(2) : rnd.Next(2);
             for (int i = 0; i < n && orn.Count > 0; i++)
             {
@@ -403,6 +404,26 @@ namespace MonsterFusion
             g.boost = Mathf.Max(1f, (a.boost + b.boost) * .5f);
             g.glow = Mathf.Max(a.glow, b.glow) * .8f;
             g.glowColor = a.glow >= b.glow ? (float[])a.glowColor.Clone() : (float[])b.glowColor.Clone();
+            g.xhead = null;               // extra heads are not inherited: only online fusion makes them (CombineOnline)
+            return g;
+        }
+
+        /// <summary>Chances of an online fusion (my monster + another player's) growing extra heads.</summary>
+        public const double TwinHeadChance = .25, TripleHeadChance = .10;
+
+        /// <summary>Online fusion with another player's monster: an ordinary fusion, plus a chance of a two- or
+        /// three-headed child. This is the only way to get a monster with more than one head.</summary>
+        public static Genome CombineOnline(Genome mine, Genome theirs, System.Random rnd, out string mutation)
+        {
+            var g = Combine(mine, theirs, rnd, out mutation);
+            double roll = rnd.NextDouble();
+            string heads = roll < TripleHeadChance ? "xhead_triple" : roll < TripleHeadChance + TwinHeadChance ? "xhead_twin" : null;
+            if (heads != null)
+            {
+                g.xhead = heads;
+                string m = heads == "xhead_triple" ? "삼두 — 머리가 셋으로 갈라졌습니다!" : "쌍두 — 머리가 둘로 갈라졌습니다!";
+                mutation = mutation == null ? m : m + " · " + mutation;
+            }
             return g;
         }
 

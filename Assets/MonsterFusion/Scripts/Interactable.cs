@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace MonsterFusion
 {
-    public enum Station { Order, Fusion, Release, Archive, Possess }
+    public enum Station { Order, Fusion, Release, Archive, Possess, Online }
 
     /// <summary>A lab station the player can use with E.</summary>
     public class Interactable : MonoBehaviour
@@ -25,6 +25,7 @@ namespace MonsterFusion
             Station.Release => "[E] 출격 게이트 — 출격 / 판매",
             Station.Archive => "[E] 유전자 도감",
             Station.Possess => "[E] 빙의 기계 — 몬스터 조종 테스트",
+            Station.Online => "[E] 온라인 통신기",
             _ => "[E] 사용"
         };
     }

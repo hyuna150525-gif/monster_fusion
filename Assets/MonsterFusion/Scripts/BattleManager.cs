@@ -14,6 +14,7 @@ namespace MonsterFusion
         public int uid; public Genome genome; public string label, bossId;
         public int uid2; public Genome genome2; public string label2;      // same-screen co-op: player 2's monster (null = solo)
         public bool training;                                              // possession machine: practice against a dummy, nothing at stake
+        public bool online; public List<NetPilotInfo> team; public int mySlot; // online battle: every fighter (mine included) and my slot
     }
     public class BattleResult { public static BattleResult Pending; public bool won, coop; public int uid, uid2; public string bossId, label, label2; }
 
@@ -28,6 +29,8 @@ namespace MonsterFusion
         public readonly List<Camera> Cameras = new List<Camera>();
         public bool Coop => Setup != null && Setup.genome2 != null;
         public bool Training => Setup != null && Setup.training;
+        /// <summary>Online battle: up to 3 players on their own PCs (Pilot is mine, the others are network proxies).</summary>
+        public bool Online => Setup != null && Setup.online && Setup.team != null;
         public BossAI Boss { get; private set; }
         public BattleSetup Setup { get; private set; }
         public bool Over { get; private set; }
@@ -49,8 +52,26 @@ namespace MonsterFusion
             SeaArena = def.arena == "sea"; SkyArena = def.arena == "sky";
             if (SeaArena) FloodCity();
             if (SkyArena) StormSky();
-            Pilot = SpawnPilot(Setup.uid, Setup.genome, 0, Coop ? -2.2f : 0);
-            if (Coop) SpawnPilot(Setup.uid2, Setup.genome2, 1, 2.2f);
+            if (Online)
+            {
+                // everyone stands in a row by slot; my monster goes first in Pilots (it gets the camera)
+                var team = Setup.team; int n = team.Count;
+                float Side(int i) => (i - (n - 1) * .5f) * 3.2f;
+                int mine = team.FindIndex(t => t.slot == Setup.mySlot);
+                Pilot = SpawnPilot(Setup.uid, Setup.genome, 0, Side(Mathf.Max(0, mine)));
+                for (int i = 0; i < n; i++)
+                {
+                    if (i == mine) continue;
+                    var p = SpawnPilot(team[i].uid, team[i].g, 0, Side(i));
+                    p.MakeRemote(team[i].slot, team[i].name);
+                    p.name = "Remote_" + team[i].name;
+                }
+            }
+            else
+            {
+                Pilot = SpawnPilot(Setup.uid, Setup.genome, 0, Coop ? -2.2f : 0);
+                if (Coop) SpawnPilot(Setup.uid2, Setup.genome2, 1, 2.2f);
+            }
 
             var prefab = Resources.Load<GameObject>("Bosses/" + def.id);
             var bgo = new GameObject(def.name);
@@ -66,6 +87,12 @@ namespace MonsterFusion
             Boss = bgo.AddComponent<BossAI>();
             Boss.Init(def, Pilot);
             Boss.training = Training;
+            if (Online)
+            {
+                var net = NetClient.I;
+                gameObject.AddComponent<NetBattle>().Init(this, net);
+                Boss.puppet = net && net.InRoom && !NetBattle.I.IsHost;
+            }
 
             var main = Camera.main;
             if (main)
@@ -85,6 +112,7 @@ namespace MonsterFusion
             }
             gameObject.AddComponent<BattleHUD>();
             if (Training) BattleHUD.Banner("빙의 훈련장", "몬스터에 빙의했다! 훈련용 침략자에게 기술을 마음껏 시험해 보세요. 여기서는 쓰러지지 않습니다.", 5f);
+            else if (Online) BattleHUD.Banner($"{def.name} — 온라인 협동 {Setup.team.Count}인", "각자의 컴퓨터에서 함께 싸웁니다. 모두 쓰러지면 패배합니다.", 5f);
             else if (Coop) BattleHUD.Banner($"{def.name} — 2인 협동", "1P: WASD·마우스   2P: 방향키·숫자패드 (또는 게임패드)", 5f);
             else BattleHUD.Banner($"{def.name}", def.desc, 4f);
         }

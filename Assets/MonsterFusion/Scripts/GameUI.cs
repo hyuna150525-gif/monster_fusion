@@ -59,9 +59,13 @@ namespace MonsterFusion
             gm.Added += _ => RefreshWindow();
             gm.Removed += _ => RefreshWindow();
             gm.Ending += ShowEnding;
+            NetClient.Ensure().Changed += OnNetChanged;
             if (!gm.D.introSeen) ShowIntro();
             else if (gm.D.saved) ShowEnding();
         }
+
+        void OnDestroy() { if (NetClient.I) NetClient.I.Changed -= OnNetChanged; }
+        void OnNetChanged() { if (openStation == Station.Online) RefreshWindow(); }
 
         // ═════════════════ building blocks ═════════════════
         static RectTransform Node(Transform parent, string name)
@@ -207,8 +211,13 @@ namespace MonsterFusion
             var vl = logBox.gameObject.AddComponent<VerticalLayoutGroup>(); vl.childAlignment = TextAnchor.LowerLeft; vl.spacing = 4;
             vl.childControlHeight = vl.childControlWidth = true; vl.childForceExpandHeight = false;
 
+            // online button (under the biodome panel)
+            var ob = Btn(root, "온라인 (O)", () => { if (openStation == Station.Online) CloseWindow(); else Open(Station.Online); }, true, 18);
+            Place((RectTransform)ob.transform, new Vector2(1, 1), new Vector2(-24, -130), new Vector2(250, 44));
+            onlineBtnText = ob.GetComponentInChildren<Text>();
+
             // controls hint
-            var hint = Txt(root, "WASD 이동 · Shift 달리기 · Space 점프 · 마우스 시점 · 휠 줌 · E 상호작용 · Esc 닫기", 15, Dim, TextAnchor.LowerRight);
+            var hint = Txt(root, "WASD 이동 · Shift 달리기 · Space 점프 · 마우스 시점 · 휠 줌 · E 상호작용 · O 온라인 · Esc 닫기", 15, Dim, TextAnchor.LowerRight);
             Place(hint.rectTransform, new Vector2(1, 0), new Vector2(-24, 18), new Vector2(900, 24));
 
             BuildWindow();
@@ -245,6 +254,11 @@ namespace MonsterFusion
             foreach (var d in gm.deliveries) sb.AppendLine($"▶ {d.Label} 배송 중… {Mathf.CeilToInt(d.eta)}초");
             deliveryText.text = sb.ToString();
 
+            var net = NetClient.I;
+            if (onlineBtnText) onlineBtnText.text = net && net.InRoom ? $"온라인 · {net.Names.Count}명 (O)" : net && net.Status == NetClient.State.Connecting ? "접속 중… (O)" : "온라인 (O)";
+            // my shared monster left the lab (fused, sold, lost): withdraw it
+            if (net && net.MySharedUid != 0 && gm.Find(net.MySharedUid) == null) net.Share(null);
+
             var cur = interactor ? interactor.Current : null;
             promptBox.SetActive(cur != null && !gm.UIBlocking);
             if (cur) promptText.text = cur.Prompt;
@@ -263,6 +277,11 @@ namespace MonsterFusion
                 {
                     if (window.activeSelf) CloseWindow();
                     else if (!overlay) ThirdPersonCamera.LockCursor(Cursor.lockState != CursorLockMode.Locked);
+                }
+                bool typing = EventSystem.current && EventSystem.current.currentSelectedGameObject && EventSystem.current.currentSelectedGameObject.GetComponent<InputField>();
+                if (kb.oKey.wasPressedThisFrame && !typing && !overlay)
+                {
+                    if (openStation == Station.Online) CloseWindow(); else Open(Station.Online);
                 }
                 if (Application.isEditor && kb.f9Key.wasPressedThisFrame) { gm.DevAddCoins(1000); Log("[개발] +1000 코인"); }
                 if (Application.isEditor && kb.f10Key.wasPressedThisFrame)
@@ -312,6 +331,7 @@ namespace MonsterFusion
                 case Station.Release: windowTitle.text = "출격 게이트 — 침략자와 싸우거나 판매하기"; BuildRelease(); break;
                 case Station.Archive: windowTitle.text = "유전자 도감"; BuildArchive(); break;
                 case Station.Possess: windowTitle.text = "빙의 기계 — 몬스터 조종 테스트"; BuildPossess(); break;
+                case Station.Online: windowTitle.text = "온라인 통신기 — 다른 연구소와 합성 · 협동 보스전"; BuildOnline(); break;
             }
         }
 
@@ -378,8 +398,8 @@ namespace MonsterFusion
                 var c = Card(list, 130, new Color(.4f, .7f, 1f));
                 bool own = gm.D.dlc;
                 var n = Txt(c.transform, $"<b>추가 콘텐츠 — 「{MonsterDB.DlcName}」</b>", 25, own ? Accent : Color.white); Place(n.rectTransform, new Vector2(0, 1), new Vector2(22, -14), new Vector2(820, 34));
-                var d = Txt(c.transform, own ? "보유 중. 날개·아가미·등지느러미·쌍두/삼두·두 꼬리/세 꼬리 유전자가 야생 표본에서 나옵니다." :
-                                               "날개, 아가미, 등지느러미, 여러 개의 머리와 꼬리를 가질 수 있는 유전자가 추가됩니다. 하늘과 물까지 — 육지를 넘어선 몬스터를 만드세요.", 17, TextC);
+                var d = Txt(c.transform, own ? "보유 중. 날개·아가미·등지느러미·두 꼬리/세 꼬리 유전자가 야생 표본에서 나옵니다. (쌍두·삼두는 온라인 합성으로만 얻을 수 있습니다)" :
+                                               "날개, 아가미, 등지느러미, 여러 개의 꼬리를 가질 수 있는 유전자가 추가됩니다. 하늘과 물까지 — 육지를 넘어선 몬스터를 만드세요.", 17, TextC);
                 Place(d.rectTransform, new Vector2(0, 1), new Vector2(22, -52), new Vector2(840, 70));
                 var b = Btn(c.transform, own ? "보유 중" : $"구매  {MonsterDB.DlcPrice} 코인", () =>
                 {
@@ -577,6 +597,154 @@ namespace MonsterFusion
                 var b = Btn(c.transform, "빙의", () => { if (!gm.Possess(m, out var why)) Log($"<color=#ff9a66>{why}</color>"); }, true, 22);
                 Place((RectTransform)b.transform, new Vector2(1, .5f), new Vector2(-20, 0), new Vector2(170, 60));
                 b.GetComponent<Image>().color = new Color(.32f, .16f, .45f);
+            }
+        }
+
+        // ── online ──
+        Text onlineBtnText;
+        int onlinePartner = -1;                 // slot whose shared monster I'm about to fuse with
+        string onlineName, onlineRoom;
+
+        InputField Field(Transform parent, string value, Action<string> changed, int limit)
+        {
+            var img = Img(parent, "Field", new Color(.02f, .03f, .035f, 1f)); Outline(img, Line);
+            var f = img.gameObject.AddComponent<InputField>();
+            var t = Txt(img.transform, "", 20, Color.white, TextAnchor.MiddleLeft); Stretch(t.rectTransform, 12, 2, 12, 2);
+            t.supportRichText = false; t.raycastTarget = true;
+            f.textComponent = t; f.characterLimit = limit; f.text = value;
+            f.onValueChanged.AddListener(v => changed(v));
+            return f;
+        }
+
+        void BuildOnline()
+        {
+            var net = NetClient.Ensure();
+            onlineName ??= NetClient.PlayerName; onlineRoom ??= NetClient.LastRoom;
+            if (!net.InRoom)
+            {
+                onlinePartner = -1;
+                var info = Txt(windowBody, "최대 <b>3명</b>이 각자의 컴퓨터에서 같은 방 코드로 접속합니다.\n" +
+                    "· 서로 공유한 몬스터끼리 <b>온라인 합성</b>을 하면 일정 확률로 <color=#ffd860>쌍두</color>나 <color=#ffd860>삼두</color> 몬스터가 태어납니다. 머리가 여러 개인 몬스터는 이 방법으로만 얻을 수 있습니다.\n" +
+                    "· 방장이 보스를 고르면 모두가 공유한 몬스터로 함께 <b>협동 보스전</b>에 출격합니다.", 18, TextC);
+                Place(info.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(1180, 110));
+                var l1 = Txt(windowBody, "내 이름", 18, Dim); Place(l1.rectTransform, new Vector2(0, 1), new Vector2(0, -136), new Vector2(200, 28));
+                var nf = Field(windowBody, onlineName, v => onlineName = v, 20); Place(nf.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0, -166), new Vector2(380, 50));
+                var l2 = Txt(windowBody, "방 코드 (친구와 같게)", 18, Dim); Place(l2.rectTransform, new Vector2(0, 1), new Vector2(400, -136), new Vector2(300, 28));
+                var rf = Field(windowBody, onlineRoom, v => onlineRoom = v, 16); Place(rf.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(400, -166), new Vector2(300, 50));
+                bool busy = net.Status == NetClient.State.Connecting;
+                var cb = Btn(windowBody, busy ? "접속 중…" : "접속", () =>
+                {
+                    var name = (onlineName ?? "").Trim(); var room = (onlineRoom ?? "").Trim();
+                    if (name == "" || room == "") { Log("<color=#ff9a66>이름과 방 코드를 입력하세요.</color>"); return; }
+                    net.Connect(room, name);
+                }, !busy, 22);
+                Place((RectTransform)cb.transform, new Vector2(0, 1), new Vector2(720, -166), new Vector2(200, 50));
+                if (busy) { var x = Btn(windowBody, "취소", () => net.Disconnect(), true, 20); Place((RectTransform)x.transform, new Vector2(0, 1), new Vector2(936, -166), new Vector2(140, 50)); }
+                var st = Txt(windowBody, net.StatusText, 18, net.Status == NetClient.State.Offline && net.StatusText != "오프라인" ? Warn : Accent);
+                Place(st.rectTransform, new Vector2(0, 1), new Vector2(0, -236), new Vector2(1180, 60));
+                return;
+            }
+
+            // ── in a room ──
+            var head = Txt(windowBody, $"방 <b>「{net.Room}」</b>  ·  {net.Names.Count} / {NetClient.MaxPlayers}명  ·  나: <color=#7fd8ff>{net.NameOf(net.MySlot)}</color>" +
+                                       (net.IsHost ? "  <color=#ffd860>(방장)</color>" : ""), 20, TextC);
+            Place(head.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(900, 30));
+            var leave = Btn(windowBody, "나가기", () => { net.Disconnect(); onlinePartner = -1; }, true, 18);
+            Place((RectTransform)leave.transform, new Vector2(1, 1), new Vector2(0, 0), new Vector2(150, 40), new Vector2(1, 1));
+
+            // left: players and what they share
+            var left = Node(windowBody, "Players"); Place(left, new Vector2(0, 1), new Vector2(0, -50), new Vector2(560, 400), new Vector2(0, 1));
+            var lt = Txt(left, "참가자와 공유 몬스터", 19, Accent); Place(lt.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(560, 28));
+            var lb = Node(left, "List"); Stretch(lb, 0, 34, 0, 0);
+            var plist = ScrollList(lb);
+            var slots = new List<int>(net.Names.Keys); slots.Sort();
+            foreach (var slot in slots)
+            {
+                net.Shared.TryGetValue(slot, out var sm);
+                bool me = slot == net.MySlot;
+                var c = Card(plist, 100, me ? Accent : new Color(.5f, .7f, 1f));
+                var who = Txt(c.transform, $"<b>{net.NameOf(slot)}</b>{(me ? " (나)" : "")}{(slot == net.HostSlot ? "  <color=#ffd860>방장</color>" : "")}", 20, Color.white);
+                Place(who.rectTransform, new Vector2(0, 1), new Vector2(20, -10), new Vector2(520, 28));
+                var what = Txt(c.transform, sm != null ? $"{sm.label}  <size=14><color=#8a9a96>{sm.g.gen}세대 · {Genes(sm.g)}</color></size>" : "<color=#8a9a96>아직 공유한 몬스터 없음</color>", 16, TextC);
+                Place(what.rectTransform, new Vector2(0, 0), new Vector2(20, 10), new Vector2(me || sm == null ? 520 : 360, 52), new Vector2(0, 0));
+                if (!me && sm != null)
+                {
+                    int k = slot;
+                    var fb = Btn(c.transform, onlinePartner == slot ? "선택됨" : "이 몬스터와\n합성", () => { onlinePartner = onlinePartner == k ? -1 : k; RefreshWindow(); }, true, 16);
+                    Place((RectTransform)fb.transform, new Vector2(1, .5f), new Vector2(-14, 0), new Vector2(140, 64));
+                    if (onlinePartner == slot) fb.GetComponent<Image>().color = new Color(.15f, .38f, .5f);
+                }
+            }
+            if (!net.Names.ContainsKey(onlinePartner) || !net.Shared.ContainsKey(onlinePartner)) onlinePartner = -1;
+
+            // right: share one of mine, or pick mine for the fusion
+            var right = Node(windowBody, "Mine"); Place(right, new Vector2(1, 1), new Vector2(0, -50), new Vector2(600, 400), new Vector2(1, 1));
+            SharedMonster partner = onlinePartner >= 0 ? net.Shared[onlinePartner] : null;
+            var rt = Txt(right, partner != null ? $"합성할 내 몬스터 고르기 — 상대: <color=#7fd8ff>{partner.label}</color>" : "공유할 내 몬스터 (합성과 보스전에 쓰입니다)", 19, Accent);
+            Place(rt.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(600, 28));
+            var rb = Node(right, "List"); Stretch(rb, 0, 34, 0, 0);
+            var mlist = ScrollList(rb);
+            if (partner != null)
+            {
+                var odds = Txt(mlist, $"내 몬스터는 합성에 쓰여 사라지고, 상대의 몬스터는 그대로 남습니다.  <color=#ffd860>쌍두 {MonsterDB.TwinHeadChance * 100:0}% · 삼두 {MonsterDB.TripleHeadChance * 100:0}%</color>", 15, Dim);
+                LE(odds, 40);
+            }
+            var mine = gm.D.owned.FindAll(x => !gm.held.Contains(x.uid));
+            mine.Sort((x, y) => y.S.Eco.CompareTo(x.S.Eco));
+            if (mine.Count == 0) Txt(mlist, "몬스터가 없습니다.", 18, Dim).Also(t => LE(t, 34));
+            foreach (var m in mine)
+            {
+                var c = Card(mlist, 80, m.S.tint);
+                var n = Txt(c.transform, $"<b>{m.Label}</b>\n<size=14><color=#8a9a96>{m.S.gen}세대 · {MonsterDB.SizeLabel(m.g)}</color></size>", 18, Color.white);
+                Place(n.rectTransform, new Vector2(0, .5f), new Vector2(20, 0), new Vector2(410, 64), new Vector2(0, .5f));
+                Button b;
+                if (partner != null)
+                {
+                    int fee = MonsterDB.FusionFee(MonsterDB.Child(m.g, partner.g, new bool[MonsterDB.GeneCount], 0));
+                    var sm = partner; int ps = onlinePartner;
+                    b = Btn(c.transform, $"합성  {fee}", () =>
+                    {
+                        var child = gm.FuseOnline(m, sm);
+                        if (child == null) return;
+                        net.Send(new NetMsg { t = "fusedWith", to = ps, label = sm.label });
+                        onlinePartner = -1;
+                        CloseWindow();
+                    }, gm.CanFuseOnline(m, sm, out _), 18);
+                }
+                else
+                {
+                    bool sharing = net.MySharedUid == m.uid;
+                    b = Btn(c.transform, sharing ? "공유 중" : "공유", () => { net.Share(sharing ? null : m); }, true, 18);
+                    if (sharing) b.GetComponent<Image>().color = new Color(.15f, .38f, .5f);
+                }
+                Place((RectTransform)b.transform, new Vector2(1, .5f), new Vector2(-14, 0), new Vector2(140, 56));
+            }
+
+            // bottom: co-op boss battle
+            var bottom = Node(windowBody, "Boss"); Place(bottom, new Vector2(0, 0), Vector2.zero, new Vector2(1180, 150), new Vector2(0, 0));
+            var team = net.BattleSlots();
+            var bt = Txt(bottom, $"협동 보스전  <size=15><color=#8a9a96>참가: {team.Count}명 (몬스터를 공유한 사람) · 지면 공유한 몬스터를 잃습니다</color></size>", 19, Accent);
+            Place(bt.rectTransform, new Vector2(0, 1), Vector2.zero, new Vector2(1180, 28));
+            if (!net.IsHost)
+            {
+                var wait = Txt(bottom, $"방장 <color=#7fd8ff>{net.NameOf(net.HostSlot)}</color>님이 보스를 고르면 공유한 몬스터로 자동 출격합니다." +
+                                       (net.MyShared == null ? "  <color=#ff9a66>먼저 몬스터를 공유하세요!</color>" : ""), 18, TextC);
+                Place(wait.rectTransform, new Vector2(0, 1), new Vector2(0, -44), new Vector2(1180, 60));
+                return;
+            }
+            var all = new List<BossDef>(Combat.Bosses);
+            if (gm.D.dlc) all.AddRange(Combat.DlcBosses);
+            all = all.FindAll(gm.BossUnlocked);
+            float w = Mathf.Min(290f, 1180f / Mathf.Max(1, all.Count));
+            for (int i = 0; i < all.Count; i++)
+            {
+                var boss = all[i];
+                var b = Btn(bottom, $"<b>{boss.name}</b>\n<size=14>협동전 시작</size>", () =>
+                {
+                    if (!net.HostBattle(boss, out var why)) Log($"<color=#ff9a66>{why}</color>");
+                }, true, 17);
+                Place((RectTransform)b.transform, new Vector2(0, 1), new Vector2(i * w, -40), new Vector2(w - 10, 70), new Vector2(0, 1));
+                b.GetComponent<Image>().color = boss.dlc ? new Color(.1f, .3f, .45f) : new Color(.45f, .16f, .1f);
             }
         }
 

@@ -56,7 +56,7 @@ namespace MonsterFusion.EditorTools
 
         /// <summary>Diagnostic build: battle scene only, development build with full exceptions, uncompressed,
         /// into the folder given by -diagOut (batch mode). Used to read the browser console of the battle.</summary>
-        [MenuItem("Monster Fusion/Dev/WebGL Diagnostic Build (battle only)")]
+        [MenuItem("Monster Fusion/Dev/WebGL Diagnostic Build (auto sortie)")]
         public static void BuildDiag()
         {
             File.WriteAllText(LogPath, "");
@@ -71,7 +71,8 @@ namespace MonsterFusion.EditorTools
             if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { "Assets/MonsterFusion/Scenes/Outside.unity" },
+                scenes = new[] { "Assets/MonsterFusion/Scenes/Lab.unity", "Assets/MonsterFusion/Scenes/Outside.unity" },
+                extraScriptingDefines = new[] { "MF_AUTOSORTIE" },     // DevAutoSortie: lab -> sortie by itself
                 locationPathName = outDir,
                 target = BuildTarget.WebGL,
                 targetGroup = BuildTargetGroup.WebGL,
@@ -84,7 +85,7 @@ namespace MonsterFusion.EditorTools
             // put the real settings back
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
             PlayerSettings.WebGL.decompressionFallback = true;
-            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.FullWithoutStacktrace;
             EditorBuildSettings.scenes = new[] { "Assets/MonsterFusion/Scenes/Lab.unity", "Assets/MonsterFusion/Scenes/Outside.unity" }
                 .Select(p => new EditorBuildSettingsScene(p, true)).ToArray();
             AssetDatabase.SaveAssets();
@@ -154,7 +155,7 @@ namespace MonsterFusion.EditorTools
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
             PlayerSettings.WebGL.decompressionFallback = true;
             PlayerSettings.WebGL.dataCaching = true;
-            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.FullWithoutStacktrace;
             PlayerSettings.WebGL.memorySize = 512;
             PlayerSettings.WebGL.maximumMemorySize = 4096;
             PlayerSettings.WebGL.template = "APPLICATION:Default";

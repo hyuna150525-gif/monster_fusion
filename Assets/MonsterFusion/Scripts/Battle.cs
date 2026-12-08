@@ -40,6 +40,78 @@ namespace MonsterFusion
             return all.Count > 1 ? all[0] : null;
         }
 
+        // ── online: a proxy for another player's monster, moved by their network updates ──
+        /// <summary>Online battle: this monster belongs to another player and only mirrors their updates.</summary>
+        public bool Remote { get; private set; }
+        public int NetSlot { get; private set; } = -1;
+        public string Owner { get; private set; }
+        Vector3 netPos; float netYaw, netSpeed; int netFlags; bool downReported;
+
+        public void MakeRemote(int slot, string owner)
+        {
+            Remote = true; NetSlot = slot; Owner = owner;
+            if (cc) cc.enabled = false;          // positioned directly from the network
+            netPos = transform.position; netYaw = transform.eulerAngles.y;
+        }
+
+        /// <summary>Flags sent with the state: 1 running, 2 flying, 4 swimming.</summary>
+        public int NetFlags => rig ? (rig.running ? 1 : 0) | (rig.flying ? 2 : 0) | (rig.swimming ? 4 : 0) : 0;
+        public float NetSpeed => rig ? rig.speed : 0;
+
+        public void NetState(Vector3 p, float yaw, float spd, int flags, float hp)
+        {
+            if (!Remote) return;
+            if ((p - transform.position).sqrMagnitude > 400f) transform.position = p;      // too far behind: snap
+            netPos = p; netYaw = yaw; netSpeed = spd; netFlags = flags;
+            Hp = Mathf.Clamp(hp, 0, S != null ? S.maxHp : hp);
+            if (Hp <= 0 && !downReported) { downReported = true; if (rig) rig.Act("roar", 1f); BattleManager.I.PilotDown(this); }
+        }
+
+        /// <summary>The player left or stopped answering: their monster drops out of the fight.</summary>
+        public void NetLost()
+        {
+            if (!Remote || downReported) return;
+            Hp = 0; downReported = true;
+            BattleManager.I.PilotDown(this);
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Another player used a move: play its motion here (damage is reported by its owner).</summary>
+        public void PlayRemote(int slot)
+        {
+            if (!Remote || Slots == null || slot < 0 || slot >= Slots.Count) return;
+            var a = Slots[slot];
+            if (rig) rig.Act(a.anim);
+            StartCoroutine(RemoteFx(a));
+        }
+
+        IEnumerator RemoteFx(Ability a)
+        {
+            yield return new WaitForSeconds(CreatureRig.HitTime(a.anim));
+            if (a.tongue) Tongue.Shoot(this, TongueRoot + transform.forward * a.range, a.color);
+            if (a.kind == AbilityKind.Area) Fx.Burst(transform.position + Vector3.up * .3f, a.color, a.radius, 40);
+            else if (a.kind == AbilityKind.Projectile)
+            {
+                var from = transform.position + Vector3.up * Height * .7f + transform.forward * radius * 1.5f;
+                var boss = BattleManager.I.Boss;
+                var to = boss ? boss.Center : from + transform.forward * a.range;
+                for (int i = 0; i < a.hits; i++) { Projectile.Fire(from, to + (i == 0 ? Vector3.zero : UnityEngine.Random.insideUnitSphere * .8f), 26f, a.color, .35f, null, null); yield return new WaitForSeconds(.12f); }
+            }
+            else Fx.Burst(Mouth, a.color, .8f, 10);
+        }
+
+        void RemoteUpdate(float dt)
+        {
+            float k = 1 - Mathf.Exp(-12f * dt);
+            transform.position = Vector3.Lerp(transform.position, netPos, k);
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, netYaw, 0), k);
+            if (rig)
+            {
+                rig.speed = netSpeed; rig.running = (netFlags & 1) != 0; rig.flying = (netFlags & 2) != 0; rig.swimming = (netFlags & 4) != 0;
+                var bm = BattleManager.I; if (bm && bm.Boss) rig.lookTarget = bm.Boss.Center;
+            }
+        }
+
         public void Init(MonsterInst m, float scale, int player = 0)
         {
             Player = player;
@@ -95,6 +167,7 @@ namespace MonsterFusion
         {
             if (S == null) return;
             float dt = Time.deltaTime;
+            if (Remote) { RemoteUpdate(dt); return; }
             var bm = BattleManager.I;
             foreach (var k in new List<Ability>(cool.Keys)) cool[k] = Mathf.Max(0, cool[k] - dt);
             shieldT -= dt; reflectT -= dt; regenT -= dt; speedBuffT -= dt; rootedT -= dt;
@@ -258,6 +331,7 @@ namespace MonsterFusion
             if (!Ready(a)) return;
             cool[a] = a.cooldown;
             StartCoroutine(Do(a));
+            NetBattle.PilotUsed(this, a);
         }
 
         BossAI TargetBoss => BattleManager.I.Boss;
@@ -412,6 +486,7 @@ namespace MonsterFusion
 
         public void TakeHit(float raw, BossAI from, float stun = 0, float knock = 0)
         {
+            if (Remote) return;                  // online: every player takes damage on their own PC only
             if (Dead || BattleManager.I.Over || BattleManager.I.Training) return;
             float d = Combat.Mitigate(raw, S.def) * (shieldT > 0 ? 1 - shield : 1);
             Hp -= d;
@@ -505,10 +580,77 @@ namespace MonsterFusion
         /// <summary>Training dummy (possession machine): stands its ground, never attacks, refills when beaten.</summary>
         public bool training;
 
+        // ── online: the host runs this AI; everyone else gets a puppet that follows the host's updates,
+        //    replays the host's attacks (so each player takes the hits on their own PC) and forwards damage ──
+        public bool puppet;
+        public MonsterPilot Target => target;
+        public bool Acting => acting;
+        Vector3 netPos; float netYaw, netSpeed; bool netInit, netDead;
+
+        public void NetState(Vector3 p, float yaw, float hp, float spd)
+        {
+            if (!puppet) return;
+            netPos = p; netYaw = yaw; netSpeed = spd;
+            if (!netInit) { netInit = true; transform.position = p; }
+            if (netDead) return;
+            Hp = Mathf.Min(Hp, hp);
+            if (Hp <= 0)
+            {
+                netDead = true; Hp = 0;
+                if (rig) rig.Act("roar", 2f);
+                StartCoroutine(Die());
+                BattleManager.I.End(true);
+            }
+        }
+
+        void PuppetUpdate(float dt)
+        {
+            if (!enraged && Hp < def.hp * .5f && Hp > 0)
+            {
+                enraged = true;
+                BattleHUD.Banner("격노", $"{def.name}이(가) 분노했다! 공격이 빨라진다.", 2.5f);
+                if (rig) rig.Act("roar", 1.4f);
+            }
+            if (rig) { rig.swimming = Sea; rig.flying = Sky && Airborne; rig.running = false; }
+            if (Hp <= 0) { if (rig) rig.speed = 0; return; }
+            if (netInit && !acting)
+            {
+                float k = 1 - Mathf.Exp(-8f * dt);
+                transform.position = Vector3.Lerp(transform.position, netPos, k);
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, netYaw, 0), k);
+                if (rig) rig.speed = netSpeed;
+            }
+            else if (rig && !acting) rig.speed = 0;
+            var me = BattleManager.I ? BattleManager.I.Pilot : null;
+            if (rig && me) rig.lookTarget = (target ? target : me).Center;
+        }
+
+        /// <summary>Puppet: the host's boss started a move against a player; play it here too.</summary>
+        public void RemoteAttack(string id, MonsterPilot t)
+        {
+            if (!puppet || Hp <= 0 || def == null) return;
+            StartCoroutine(AttackRemote(id, t));
+        }
+
+        IEnumerator AttackRemote(string id, MonsterPilot t)
+        {
+            for (float w = 0; acting && w < 1.5f; w += Time.deltaTime) yield return null;     // let the previous move finish
+            if (acting || Hp <= 0) yield break;
+            if (t) target = t;
+            if (!target) yield break;
+            acting = true;
+            float dist = Flat(target.transform.position - transform.position).magnitude;
+            Func<IEnumerator> f = null;
+            foreach (var o in Options(dist, true)) if (o.id == id) { f = o.f; break; }
+            if (f != null) yield return f();
+            acting = false;
+        }
+
         void Update()
         {
             if (def == null) return;
             float dt = Time.deltaTime;
+            if (puppet) { PuppetUpdate(dt); return; }
             Retarget(dt);
             if (!target) return;
             stunT -= dt; armorBreakT -= dt; weakT -= dt;
@@ -567,12 +709,30 @@ namespace MonsterFusion
         IEnumerator Attack(float dist)
         {
             acting = true;
+            combo++;
+            var opts = Options(dist, false);
+            float sum = 0; foreach (var o in opts) sum += o.w;
+            float r = UnityEngine.Random.value * sum;
+            var pick = opts.Count > 0 ? opts[opts.Count - 1] : default;
+            foreach (var o in opts) { if (r < o.w) { pick = o; break; } r -= o.w; }
+            if (pick.f != null)
+            {
+                last = pick.id;
+                NetBattle.BossAttack(pick.id, target);           // online host: the other players replay it
+                yield return pick.f();
+            }
+            nextAttack = (enraged ? 1.2f : 2.0f) + UnityEngine.Random.value;
+            acting = false;
+        }
+
+        /// <summary>The moves that suit this distance, weighted (all = every move of the boss, for replays).</summary>
+        List<(string id, float w, Func<IEnumerator> f)> Options(float dist, bool all)
+        {
             float atk = def.atk * (weakT > 0 ? 1 - weak : 1);
             float tele = enraged ? .75f : 1f;
-            combo++;
             bool behind = Vector3.Angle(transform.forward, Flat(target.transform.position - transform.position)) > 110f;
             var opts = new List<(string id, float w, Func<IEnumerator> f)>();
-            void O(string id, float w, Func<IEnumerator> f) { if (w > 0) opts.Add((id, id == last ? w * .1f : w, f)); }
+            void O(string id, float w, Func<IEnumerator> f) { if (w > 0 || all) opts.Add((id, id == last ? w * .1f : w, f)); }
             float E(float w) => enraged ? w : 0;
             switch (def.id)
             {
@@ -629,13 +789,7 @@ namespace MonsterFusion
                     O("rain", E(2.5f), () => MeteorRain(atk * 1.0f, 10, new Color(1f, .35f, .1f), "screech"));
                     break;
             }
-            float sum = 0; foreach (var o in opts) sum += o.w;
-            float r = UnityEngine.Random.value * sum;
-            var pick = opts.Count > 0 ? opts[opts.Count - 1] : default;
-            foreach (var o in opts) { if (r < o.w) { pick = o; break; } r -= o.w; }
-            if (pick.f != null) { last = pick.id; yield return pick.f(); }
-            nextAttack = (enraged ? 1.2f : 2.0f) + UnityEngine.Random.value;
-            acting = false;
+            return opts;
         }
 
         // ── shared helpers ──
@@ -1110,6 +1264,15 @@ namespace MonsterFusion
         public void Hit(float dmg, Ability a, MonsterPilot from)
         {
             if (Submerged) { BattleHUD.Float(target ? target.transform.position + Vector3.up * 3f : Center, "물속이라 닿지 않는다", new Color(.6f, .8f, 1f)); return; }
+            if (puppet)
+            {
+                // the host owns the boss's health: report the blow, show it here right away
+                NetBattle.BossHit(dmg, a, from);
+                BattleHUD.Float(Center + Vector3.up * def.height * .3f + UnityEngine.Random.insideUnitSphere, Mathf.RoundToInt(Combat.Mitigate(dmg, def.def)).ToString(), new Color(1f, .85f, .4f));
+                if (rig && !acting && Hp > 0) rig.Flinch();
+                Fx.Burst(Center + (from ? (from.transform.position - transform.position).normalized * Radius * .6f : Vector3.zero), a != null ? a.color : Color.white, 1.2f, 18);
+                return;
+            }
             float def2 = def.def * (armorBreakT > 0 ? 1 - armorBreak : 1);
             Damage(Combat.Mitigate(dmg, def2), true);
             if (rig && !acting && Hp > 0) rig.Flinch();
@@ -1121,8 +1284,8 @@ namespace MonsterFusion
             if (a.knock > 0) StartCoroutine(Push(Flat(transform.position - from.transform.position).normalized * a.knock * .4f));
         }
 
-        public void Poison(float dps, float dur) { poisonDps = Mathf.Max(poisonDps, dps); poisonT = Mathf.Max(poisonT, dur); }
-        public void Weaken(float k, float dur) { weak = k; weakT = dur; BattleHUD.Float(Center + Vector3.up * def.height * .4f, "약화!", new Color(.6f, .8f, 1f)); }
+        public void Poison(float dps, float dur) { if (puppet) { NetBattle.BossEffect("bp", dps, dur); return; } poisonDps = Mathf.Max(poisonDps, dps); poisonT = Mathf.Max(poisonT, dur); }
+        public void Weaken(float k, float dur) { if (puppet) NetBattle.BossEffect("bw", k, dur); else { weak = k; weakT = dur; } BattleHUD.Float(Center + Vector3.up * def.height * .4f, "약화!", new Color(.6f, .8f, 1f)); }
 
         void Damage(float d, bool show)
         {
