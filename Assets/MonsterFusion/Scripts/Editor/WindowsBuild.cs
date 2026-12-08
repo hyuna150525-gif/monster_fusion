@@ -62,6 +62,20 @@ namespace MonsterFusion.EditorTools
             if (File.Exists(zip)) File.Delete(zip);
             ZipFile.CreateFromDirectory(full, zip, System.IO.Compression.CompressionLevel.Optimal, false);
             Log($"zip {new FileInfo(zip).Length / (1024 * 1024)}MB -> {zip}");
+            // single-file download: launcher stub + zip -> Builds/MonsterFusion.exe (Launcher/build_launcher.ps1)
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe",
+                    "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.GetFullPath("Launcher/build_launcher.ps1") + "\"")
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    string o = p.StandardOutput.ReadToEnd(), e = p.StandardError.ReadToEnd();
+                    p.WaitForExit();
+                    Log("launcher exit " + p.ExitCode + " " + o.Trim() + (e.Length > 0 ? " ERR " + e.Trim() : ""));
+                }
+            }
+            catch (System.Exception ex) { Log("launcher failed " + ex.Message); }
             Log("done");
         }
     }
